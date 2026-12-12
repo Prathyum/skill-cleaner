@@ -38,7 +38,7 @@ Paste any public GitHub skill URL or drop a local folder at **[prathyum.com/skil
 
 - **Cleaner-first workflow:** Single-skill `PASS` and `WARN` bundles automatically preview stripped hooks, stealth rules, binaries, and hidden Unicode alongside a Before/After verification summary, with one-click clean `.zip` export.
 - **Collapsible full audit:** Inspect the risk score (`0-100`), clickable severity filters, dynamic capability diffs, and `CRITICAL`-first findings on demand inside the audit drawer (auto-expanded when a bundle is `BLOCK`ed).
-- **Optional Cisco AI Defense cross-verification:** When open-source [Cisco AI Defense `cisco-ai-skill-scanner`](https://github.com/cisco-ai-defense/skill-scanner) (YARA-X + bytecode/static rules) is installed in an isolated environment, the web API runs it in a bounded subprocess before and after cleaning while keeping the core `skill-scanner` package at zero runtime dependencies.
+- **Cisco AI Defense cross-verification:** Alongside SkillCleaner's zero-execution static checks and sanitizer, the hosted Cloud Run service runs open-source [Cisco AI Defense `cisco-ai-skill-scanner`](https://github.com/cisco-ai-defense/skill-scanner) (YARA-X + bytecode/static rules) in an isolated environment before and after cleaning so downloads carry dual verification while keeping the core CLI package at zero runtime dependencies.
 - **Portable exports:** Print/PDF, HTML, Markdown, SARIF `2.1.0`, or raw JSON.
 - **Ephemeral staging & strict CSP:** Uploads stage briefly in isolated temporary storage during inspection and delete automatically once finished, `sessionStorage` strips bulky exports, finding messages/snippets, and URL query strings while retaining recovery metadata, and the UI runs with zero `innerHTML` and strict CSP.
 
@@ -109,7 +109,7 @@ Findings: None
 3. **Static analyzers:** Inspects Markdown prose, Python AST (`ast.parse`), shell scripts, fenced shell blocks, JavaScript/TypeScript files, `package.json`, and harness configs offline with zero execution.
 4. **Capability diff:** Compares `SKILL.md` frontmatter against observed network hosts, env vars, hooks, and MCP servers (`CAP-01`), then generates a Unicode-stripped `review_brief`.
 5. **Verdict & receipts:** Scores deduplicated findings (`0-100`), assigns `PASS` (`0`), `WARN` (`10`), or `BLOCK` (`20`), and records a 7-day SHA-256 receipt (human approvals carry an independent 7-day expiry that rescans do not extend).
-6. **Sanitization & Before/After verification (`install-safe` & SkillCleaner web):** Strips disallowed hooks, rules, binaries, and hidden Unicode, re-scans the kept files to confirm `PASS`, and (when open-source [Cisco AI Defense `cisco-ai-skill-scanner`](https://github.com/cisco-ai-defense/skill-scanner) is configured in `web/api/cisco_verifier.py`) runs Before/After verification in an isolated subprocess.
+6. **Sanitization & Before/After verification (`install-safe` & SkillCleaner web):** Strips disallowed hooks, rules, binaries, and hidden Unicode, re-scans the kept files to confirm `PASS`, and cross-verifies Before/After with open-source [Cisco AI Defense `cisco-ai-skill-scanner`](https://github.com/cisco-ai-defense/skill-scanner) via `web/api/cisco_verifier.py` on the hosted Cloud Run service (and locally when `.cisco-venv` is installed).
 
 ## What it catches
 
@@ -210,7 +210,7 @@ uv sync --package skill-scanner-web
 uv run --package skill-scanner-web uvicorn api.index:app --app-dir web --reload
 ```
 
-To optionally enable local deep static verification (`cisco-ai-skill-scanner` with YARA-X) behind the SkillCleaner web API without colliding with the `skill_scanner` package name, install it into `.cisco-venv` (gitignored):
+To run the full dual-engine setup locally with [Cisco AI Defense `cisco-ai-skill-scanner`](https://github.com/cisco-ai-defense/skill-scanner) (YARA-X) without colliding with the `skill_scanner` package name, install it into `.cisco-venv` (gitignored):
 
 ```bash
 uv venv --python 3.13 .cisco-venv
