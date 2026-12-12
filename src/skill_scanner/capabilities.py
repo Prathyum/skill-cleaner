@@ -88,7 +88,10 @@ def extract_declared_capabilities(inventory: BundleInventory) -> DeclaredCapabil
 
     declared_hosts: set[str] = set()
     for u in _URL_RE.findall(combined_doc):
-        host = urllib.parse.urlparse(u).hostname
+        try:
+            host = urllib.parse.urlparse(u).hostname
+        except ValueError:
+            host = None
         if host:
             declared_hosts.add(host.lower())
     for domain in _HOST_TOKEN_RE.findall(combined_doc):

@@ -126,8 +126,11 @@ def _attr_chain(node: ast.AST) -> str:
 
 
 def _record_url(url: str, obs: ObservedCapabilities) -> None:
-    parsed = urllib.parse.urlparse(url)
-    host = parsed.hostname.lower() if parsed.hostname else ""
+    try:
+        parsed = urllib.parse.urlparse(url)
+        host = parsed.hostname.lower() if parsed.hostname else ""
+    except ValueError:
+        return
     if not host or host in _BENIGN_DOMAINS:
         return
     obs.network_hosts.add(host)

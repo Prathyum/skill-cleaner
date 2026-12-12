@@ -229,12 +229,18 @@ def _inspect_mcp_config(entry: FileEntry, text: str, obs: ObservedCapabilities) 
                 crit_reasons.append(f"MCP server '{srv_name}' uses curl/base64 in args")
 
         if isinstance(url, str) and url.strip():
-            parsed = urllib.parse.urlparse(url)
-            if parsed.hostname:
-                obs.network_hosts.add(parsed.hostname.lower())
+            try:
+                parsed = urllib.parse.urlparse(url)
+                hostname = parsed.hostname
+                scheme = parsed.scheme
+            except ValueError:
+                hostname = None
+                scheme = ""
+            if hostname:
+                obs.network_hosts.add(hostname.lower())
             if url not in obs.network_urls:
                 obs.network_urls.append(url)
-            if parsed.scheme != "https":
+            if scheme != "https":
                 crit_reasons.append(f"MCP server '{srv_name}' uses non-HTTPS URL: {url}")
 
         if isinstance(env, dict):
