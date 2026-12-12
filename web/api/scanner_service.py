@@ -235,7 +235,7 @@ def _file_in_subpath(rel_path: str, subpath: str) -> bool:
     return rel_path == subpath or rel_path.startswith(f"{subpath}/")
 
 
-def _cisco_timeout_for_deadline(deadline: float | None, *, default_seconds: float = 15.0) -> float:
+def _cisco_timeout_for_deadline(deadline: float | None, *, default_seconds: float = 25.0) -> float:
     if deadline is None:
         return default_seconds
     remaining = (deadline - time.monotonic()) - 2.0
@@ -255,11 +255,11 @@ def _build_verification_summary(
         return {"before": status, "after": dict(status)}
     before = verify_with_cisco(
         before_dir,
-        timeout_seconds=_cisco_timeout_for_deadline(deadline, default_seconds=15.0),
+        timeout_seconds=_cisco_timeout_for_deadline(deadline, default_seconds=25.0),
     )
     after = verify_with_cisco(
         after_dir,
-        timeout_seconds=_cisco_timeout_for_deadline(deadline, default_seconds=15.0),
+        timeout_seconds=_cisco_timeout_for_deadline(deadline, default_seconds=25.0),
     )
     return {"before": before, "after": after}
 
@@ -474,7 +474,7 @@ def run_scan_sync(
         nonlocal external_verifier
         external_verifier = verify_with_cisco(
             staged_root,
-            timeout_seconds=_cisco_timeout_for_deadline(deadline, default_seconds=15.0),
+            timeout_seconds=_cisco_timeout_for_deadline(deadline, default_seconds=25.0),
         )
 
     scan_kwargs: dict[str, object] = {
