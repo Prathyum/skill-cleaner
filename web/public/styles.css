@@ -2189,6 +2189,100 @@ select {
   padding-top: 1.1rem;
 }
 
+.cisco-findings-drawer {
+  margin-top: 0.95rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+}
+
+.cisco-findings-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.72rem 0.95rem;
+  user-select: none;
+  border-radius: var(--radius-md);
+  transition: background-color 0.15s ease;
+}
+
+.cisco-findings-summary::-webkit-details-marker {
+  display: none;
+}
+
+.cisco-findings-summary:hover {
+  background: var(--bg-muted);
+}
+
+.cisco-findings-summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.cisco-findings-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cisco-findings-title::before {
+  content: "";
+  width: 0.38rem;
+  height: 0.38rem;
+  border-right: 1.75px solid var(--ink-secondary);
+  border-bottom: 1.75px solid var(--ink-secondary);
+  transform: rotate(-45deg);
+  transition: transform 0.16s ease;
+}
+
+.cisco-findings-drawer[open] .cisco-findings-title::before {
+  transform: rotate(45deg);
+}
+
+.cisco-findings-list {
+  padding: 0.75rem 0.95rem 0.9rem;
+  border-top: 1px solid var(--border);
+  gap: 0.5rem;
+}
+
+.cisco-finding-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.cisco-finding-main {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.cisco-finding-title {
+  font-size: 0.84rem;
+  color: var(--ink);
+}
+
+.cisco-finding-empty {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+}
+
 @media (max-width: 720px) {
   .verification-strip {
     grid-template-columns: minmax(0, 1fr);

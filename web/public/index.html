@@ -15,8 +15,8 @@
   <meta name="twitter:title" content="SkillCleaner | Clean AI agent skills before they touch your workspace">
   <meta name="twitter:description" content="Strip risky hooks, stealth rules, and hidden Unicode from untrusted agent skills, then download a verified clean .zip.">
   <link rel="icon" href="/skill-cleaner/favicon.svg?v=2" type="image/svg+xml">
-  <link rel="stylesheet" href="/skill-cleaner/styles.css?v=18">
-  <script src="/skill-cleaner/app.js?v=21" defer></script>
+  <link rel="stylesheet" href="/skill-cleaner/styles.css?v=19">
+  <script src="/skill-cleaner/app.js?v=22" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -398,6 +398,13 @@
           <button type="button" class="btn btn-inline" id="findings-scope-clear-btn">Show all findings</button>
         </div>
         <div id="findings-container" class="findings-list"></div>
+        <details class="cisco-findings-drawer is-hidden" id="cisco-findings-drawer">
+          <summary class="cisco-findings-summary">
+            <span class="cisco-findings-title">Cisco AI Defense (YARA-X) findings</span>
+            <span class="mono-text muted-count" id="cisco-findings-meta"></span>
+          </summary>
+          <div id="cisco-findings-list" class="findings-list cisco-findings-list"></div>
+        </details>
       </section>
 
       <section class="panel-card deepdive-section" aria-label="Inspected files and review notes">

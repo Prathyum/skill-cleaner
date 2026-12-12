@@ -147,6 +147,9 @@
     findingsScopeLabel: document.getElementById("findings-scope-label"),
     findingsScopeClearBtn: document.getElementById("findings-scope-clear-btn"),
     findingsContainer: document.getElementById("findings-container"),
+    ciscoFindingsDrawer: document.getElementById("cisco-findings-drawer"),
+    ciscoFindingsMeta: document.getElementById("cisco-findings-meta"),
+    ciscoFindingsList: document.getElementById("cisco-findings-list"),
     subtabFiles: document.getElementById("subtab-files"),
     subtabBrief: document.getElementById("subtab-brief"),
     subpanelFiles: document.getElementById("subpanel-files"),
@@ -1064,6 +1067,7 @@
     els.reuploadRecoveryBar.classList.add("is-hidden");
     els.sanitizeResult.classList.add("is-hidden");
     clearChildren(els.sanitizeResult);
+    renderCiscoFindings(null);
     hideError(els.intakeError);
     hideError(els.sanitizeAlert);
     if (els.scanStatusAnnouncer) {
@@ -1370,6 +1374,7 @@
     renderCapabilityDiff(report.capability_diff || []);
     renderSeverityFilterBar(report, summary.severity_counts || {});
     renderFindingsList();
+    renderCiscoFindings(payload.external_verifier || null);
     renderFilesTable();
     renderReviewBrief(report.review_brief || {});
     configureSanitizePanel(detectedSkills);
@@ -1861,6 +1866,58 @@
     syncFindingsToggleAllBtn();
   }
 
+  function renderCiscoFindings(externalVerifier) {
+    if (!els.ciscoFindingsDrawer || !els.ciscoFindingsMeta || !els.ciscoFindingsList) {
+      return;
+    }
+    clearChildren(els.ciscoFindingsList);
+    if (!externalVerifier || !externalVerifier.available) {
+      els.ciscoFindingsDrawer.open = false;
+      els.ciscoFindingsDrawer.classList.add("is-hidden");
+      els.ciscoFindingsMeta.textContent = "";
+      return;
+    }
+
+    const rawFindings = Array.isArray(externalVerifier.findings) ? externalVerifier.findings : [];
+    const totalCount = Number(externalVerifier.findings_count ?? rawFindings.length) || 0;
+    const isSafe = Boolean(externalVerifier.is_safe);
+    const maxSev = String(externalVerifier.max_severity || (isSafe ? "SAFE" : "INFO")).toUpperCase();
+
+    els.ciscoFindingsDrawer.open = false;
+    els.ciscoFindingsDrawer.classList.remove("is-hidden");
+    els.ciscoFindingsMeta.textContent = isSafe && totalCount === 0
+      ? "SAFE · 0 findings"
+      : `${maxSev} · ${totalCount} finding${totalCount === 1 ? "" : "s"}`;
+
+    if (rawFindings.length === 0) {
+      els.ciscoFindingsList.appendChild(
+        el("p", "cisco-finding-empty", "Cisco AI Defense reported no findings for this bundle.")
+      );
+      return;
+    }
+
+    for (const item of rawFindings) {
+      const sev = String((item && item.severity) || "INFO").toUpperCase();
+      const sevClass = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"].includes(sev) ? sev : "INFO";
+      const row = el("div", "cisco-finding-row");
+
+      const main = el("div", "cisco-finding-main");
+      main.appendChild(el("span", `sev-pill sev-${sevClass}`, sev));
+      if (item && item.rule_id) {
+        main.appendChild(el("span", "finding-rule", String(item.rule_id)));
+      }
+      if (item && item.title) {
+        main.appendChild(el("span", "cisco-finding-title", String(item.title)));
+      }
+      row.appendChild(main);
+
+      if (item && item.file_path) {
+        row.appendChild(el("span", "finding-location", String(item.file_path)));
+      }
+      els.ciscoFindingsList.appendChild(row);
+    }
+  }
+
   function renderFilesTable() {
     clearChildren(els.filesTbody);
     const summary = state.lastScan ? state.lastScan.summary : null;
@@ -1950,6 +2007,7 @@
     state.lastPreview = null;
     els.sanitizeResult.classList.add("is-hidden");
     clearChildren(els.sanitizeResult);
+    renderCiscoFindings(null);
 
     if (!detectedSkills || detectedSkills.length === 0) {
       const opt = el("option", "", "No SKILL.md detected in target");
