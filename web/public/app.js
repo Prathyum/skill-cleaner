@@ -2291,7 +2291,7 @@
     if (hasExternal) {
       const extCard = el("div", "verification-card");
       const extHead = el("div", "verification-card-head");
-      extHead.appendChild(el("span", "verification-card-title", "Deep static verification"));
+      extHead.appendChild(el("span", "verification-card-title", "Cisco AI Defense (YARA-X)"));
       const isSafe = Boolean(afterExternal.is_safe);
       const afterSev = String(afterExternal.max_severity || "SAFE").toUpperCase();
       const afterCount = Number(afterExternal.findings_count || 0);
