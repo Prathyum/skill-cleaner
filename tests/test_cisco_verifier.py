@@ -225,3 +225,44 @@ class CiscoVerifierTests(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertIn("SkillCleaner", page.text)
         self.assertIn("https://prathyum.com/skill-cleaner", page.text)
+        self.assertIn("max-age=63072000", health.headers.get("strict-transport-security", ""))
+
+    def test_worker_env_strips_secrets_and_unavailable_redacts_temp_paths(self) -> None:
+        os.environ["GITHUB_TOKEN"] = "ghp_sensitive_parent_token"
+        os.environ["AWS_SECRET_ACCESS_KEY"] = "aws_sensitive_secret"
+
+        worker_env = cisco_verifier._build_worker_env()
+        self.assertNotIn("GITHUB_TOKEN", worker_env)
+        self.assertNotIn("AWS_SECRET_ACCESS_KEY", worker_env)
+        self.assertEqual(worker_env["PYTHONNOUSERSITE"], "1")
+        self.assertEqual(worker_env["PYTHONDONTWRITEBYTECODE"], "1")
+        self.assertTrue(worker_env["HOME"])
+        self.assertTrue(worker_env["TMPDIR"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            skill_dir = Path(tmp) / "leak-test"
+            skill_dir.mkdir()
+            (skill_dir / "SKILL.md").write_text("---\nname: leak-test\ndescription: Clean.\n---\n", encoding="utf-8")
+
+            worker = cisco_verifier._WarmCiscoWorker()
+            with (
+                mock.patch.object(cisco_verifier, "_WARM_WORKER", worker),
+                mock.patch.object(cisco_verifier, "resolve_cisco_bin", return_value="/app/.cisco-venv/bin/skill-scanner"),
+                mock.patch.object(cisco_verifier, "_resolve_isolated_python", return_value="/app/.cisco-venv/bin/python"),
+                mock.patch.object(
+                    cisco_verifier.subprocess,
+                    "Popen",
+                    side_effect=RuntimeError(f"worker failed on {tmp}/secret/SKILL.md and /tmp/run-42/SKILL.md"),
+                ) as popen_mock,
+            ):
+                res = cisco_verifier.verify_with_cisco(skill_dir)
+
+        self.assertFalse(res["available"])
+        reason = str(res["reason"])
+        self.assertNotIn("/tmp/run-42", reason)
+        self.assertNotIn(str(tmp), reason)
+        self.assertIn("<temp-path>", reason)
+
+        kwargs = popen_mock.call_args.kwargs
+        self.assertNotIn("GITHUB_TOKEN", kwargs["env"])
+        self.assertEqual(kwargs["cwd"], tempfile.gettempdir())

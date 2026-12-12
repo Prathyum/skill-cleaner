@@ -214,7 +214,7 @@ To run the full dual-engine setup locally with [Cisco AI Defense `cisco-ai-skill
 
 ```bash
 uv venv --python 3.13 .cisco-venv
-uv pip install --python .cisco-venv/bin/python cisco-ai-skill-scanner
+uv pip install --python .cisco-venv/bin/python cisco-ai-skill-scanner==2.3.3
 ```
 
 When `.cisco-venv/bin/skill-scanner` (or `SKILL_CLEANER_CISCO_BIN`) is absent, such as on Vercel's 250 MB serverless target, the web API skips the subprocess verifier and relies on the core zero-dependency scanner. Set `SKILL_CLEANER_CISCO_DISABLE=1` to disable it explicitly in tests or local runs.
@@ -233,9 +233,12 @@ Because `cisco-ai-skill-scanner` (`yara-x`, `onnxruntime`, `magika`, `litellm`) 
 gcloud run deploy skill-cleaner \
   --source . \
   --region europe-west1 \
+  --service-account skill-cleaner-runtime@<PROJECT_ID>.iam.gserviceaccount.com \
   --memory 2Gi \
   --cpu 2 \
+  --concurrency 20 \
   --min-instances 0 \
+  --max-instances 3 \
   --timeout 60 \
   --allow-unauthenticated
 ```

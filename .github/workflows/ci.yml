@@ -41,7 +41,7 @@ jobs:
           REQUIRE_BROWSER_E2E: "1"
         run: |
           uv build --all-packages --out-dir dist-ci
-          uv run python -c "from fastapi.testclient import TestClient; from web.api.index import app; c = TestClient(app); assert c.get('/api/health').status_code == 200; assert c.get('/skill-scanner/api/health').status_code == 200"
+          uv run python -c "from fastapi.testclient import TestClient; from web.api.index import app; c = TestClient(app); assert c.get('/api/health').status_code == 200; assert c.get('/skill-cleaner/api/health').status_code == 200; assert c.get('/skill-scanner/api/health').status_code == 200"
           uv run --with playwright==1.65.3 playwright install chromium
           uv run --with playwright==1.65.3 python -m unittest tests/test_browser_e2e.py -v
 
