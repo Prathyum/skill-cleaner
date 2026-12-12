@@ -34,6 +34,7 @@ def scan_target_detailed(
     sandbox_runner: DynamicSandboxRunner | None = None,
     resolver: Callable[..., list[object]] = socket.getaddrinfo,
     opener: Callable[[str, dict[str, str], float], object] | None = None,
+    on_staged: Callable[[Path], None] | None = None,
 ) -> tuple[ScanReport, list[dict[str, object]], list[dict[str, str]]]:
     """Execute the full 5-stage scan pipeline and return report, files, and skill candidates."""
     from .sanitizer import discover_skill_candidates
@@ -103,6 +104,8 @@ def scan_target_detailed(
 
         file_manifest = [entry.to_dict() for entry in inventory.files]
         detected_skills = discover_skill_candidates(staged.root_path, inventory=inventory)
+        if on_staged is not None:
+            on_staged(staged.root_path)
         return report, file_manifest, detected_skills
 
 

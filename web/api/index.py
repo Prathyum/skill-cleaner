@@ -57,13 +57,15 @@ _UPLOAD_PATHS = frozenset(
     {
         "/api/scan/upload",
         "/api/sanitize/upload",
+        "/skill-cleaner/api/scan/upload",
+        "/skill-cleaner/api/sanitize/upload",
         "/skill-scanner/api/scan/upload",
         "/skill-scanner/api/sanitize/upload",
     }
 )
 
 app = FastAPI(
-    title="Skill Scanner Web API",
+    title="SkillCleaner Web API",
     version=__version__,
     docs_url=None,
     redoc_url=None,
@@ -109,7 +111,11 @@ class ExportRequest(BaseModel):
 
 
 def _is_api_path(path: str) -> bool:
-    return path.startswith("/api/") or path.startswith("/skill-scanner/api/")
+    return (
+        path.startswith("/api/")
+        or path.startswith("/skill-cleaner/api/")
+        or path.startswith("/skill-scanner/api/")
+    )
 
 
 def _apply_response_headers(response: Response, path: str) -> Response:
@@ -845,11 +851,13 @@ async def export_report(request: Request, payload: ExportRequest) -> JSONRespons
 
 
 app.include_router(api_router, prefix="/api")
+app.include_router(api_router, prefix="/skill-cleaner/api")
 app.include_router(api_router, prefix="/skill-scanner/api")
 app.add_middleware(RequestBodyLimitMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 
 
 if PUBLIC_DIR.is_dir():
+    app.mount("/skill-cleaner", StaticFiles(directory=str(PUBLIC_DIR), html=True), name="public-cleaner-subpath")
     app.mount("/skill-scanner", StaticFiles(directory=str(PUBLIC_DIR), html=True), name="public-subpath")
     app.mount("/", StaticFiles(directory=str(PUBLIC_DIR), html=True), name="public")

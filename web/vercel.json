@@ -8,6 +8,14 @@
   },
   "rewrites": [
     {
+      "source": "/skill-cleaner/api/(.*)",
+      "destination": "/api/$1"
+    },
+    {
+      "source": "/skill-cleaner/((?!api/).*)",
+      "destination": "/$1"
+    },
+    {
       "source": "/skill-scanner/api/(.*)",
       "destination": "/api/$1"
     },
@@ -44,6 +52,15 @@
     },
     {
       "source": "/api/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/skill-cleaner/api/(.*)",
       "headers": [
         {
           "key": "Cache-Control",

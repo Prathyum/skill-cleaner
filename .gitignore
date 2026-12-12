@@ -13,3 +13,4 @@ build/
 web/.vercel/
 .env*
 CLI-FINDINGS.md
+.cisco-venv/

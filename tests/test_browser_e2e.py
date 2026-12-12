@@ -230,6 +230,11 @@ class BrowserE2ETests(unittest.TestCase):
         app.state.url_resolver = self.orig_resolver
         app.state.url_opener = self.orig_opener
 
+    def _ensure_audit_drawer_open(self, page) -> None:
+        is_open = page.evaluate("Boolean(document.getElementById('full-audit-details')?.open)")
+        if not is_open:
+            page.locator("#full-audit-details > summary").click()
+
     def _run_mount_suite(self, mount_path: str) -> None:
         console_errors: list[str] = []
         failed_requests: list[str] = []
@@ -281,17 +286,18 @@ class BrowserE2ETests(unittest.TestCase):
             assert err_box is not None and demo_box is not None
             self.assertLess(err_box["y"], demo_box["y"])
 
-            # 3. Root SKILL.md scan + URL query redaction (#22) + PASS scope (#31) + preview & zip download (#19, #24)
+            # 3. Root SKILL.md scan + URL query redaction (#22) + PASS scope (#31) + auto-preview & zip download (#19, #24)
             page.locator("#url-input").fill("https://github.com/acme/root-guide/tree/main?utm=leak&token=xyz#top")
-            page.locator("#url-scan-btn").click()
+            with page.expect_response(lambda r: "/api/sanitize/url" in r.url and r.status == 200):
+                page.locator("#url-scan-btn").click()
             page.locator("#report-dossier").wait_for(state="visible")
+            page.locator("#preview-download-btn").wait_for(state="visible")
+            self._ensure_audit_drawer_open(page)
             meta_source = page.locator("#meta-source").inner_text()
             self.assertNotIn("utm=leak", meta_source)
             self.assertNotIn("token=xyz", meta_source)
             self.assertIn("Static checks only", page.locator("#verdict-scope-note").inner_text())
 
-            page.locator("#sanitize-preview-btn").click()
-            page.locator("#preview-download-btn").wait_for(state="visible")
             with page.expect_download() as dl_root:
                 page.locator("#preview-download-btn").click()
             dl_root_obj = dl_root.value
@@ -301,14 +307,13 @@ class BrowserE2ETests(unittest.TestCase):
             with zipfile.ZipFile(dl_path, "r") as zf:
                 self.assertTrue(any(name.endswith("SKILL.md") for name in zf.namelist()))
 
-            # 3b. Unnamed root SKILL.md scan, preview & .zip download (#39)
+            # 3b. Unnamed root SKILL.md scan, auto-preview & .zip download (#39)
             page.locator("#url-input").fill("https://github.com/acme/unnamed-root/tree/main")
-            with page.expect_response(lambda r: "/api/scan/url" in r.url and r.status == 200):
+            with page.expect_response(lambda r: "/api/sanitize/url" in r.url and r.status == 200):
                 page.locator("#url-scan-btn").click()
             page.wait_for_function(
                 "() => (document.getElementById('single-skill-badge')?.textContent || '').includes('root-skill')"
             )
-            page.locator("#sanitize-preview-btn").click()
             page.locator("#preview-download-btn").wait_for(state="visible")
             with page.expect_download() as dl_unnamed:
                 page.locator("#preview-download-btn").click()
@@ -325,6 +330,7 @@ class BrowserE2ETests(unittest.TestCase):
             warn_session = page.evaluate("sessionStorage.getItem('skill-scanner-session-v1') || ''")
             self.assertNotIn("MARKER_FINDING_41_XYZ", warn_session)
             page.reload(wait_until="networkidle")
+            self._ensure_audit_drawer_open(page)
             page.locator(".findings-minimized-banner").wait_for(state="visible")
             self.assertNotIn("MARKER_FINDING_41_XYZ", page.locator("#findings-container").inner_text())
             page.locator("#url-strict-checkbox").uncheck()
@@ -341,6 +347,7 @@ class BrowserE2ETests(unittest.TestCase):
             self.assertTrue(page.locator("#preview-download-btn").is_disabled())
 
             # Export menu keyboard Escape + repo-named export
+            self._ensure_audit_drawer_open(page)
             page.locator("#export-menu-trigger").focus()
             page.locator("#export-menu-trigger").press("Enter")
             page.wait_for_function(
@@ -392,20 +399,21 @@ class BrowserE2ETests(unittest.TestCase):
 
             q1_url = "https://assets.example/bundle.tar.gz?variant=one"
             q2_url = "https://assets.example/bundle.tar.gz?variant=two"
-            with page.expect_response(lambda r: "/api/scan/url" in r.url and r.status == 200):
+            with page.expect_response(lambda r: "/api/sanitize/url" in r.url and r.status == 200):
                 page.goto(f"{url}?url={quote(q1_url, safe='')}", wait_until="networkidle")
+            self._ensure_audit_drawer_open(page)
             page.wait_for_function(
                 "() => (document.getElementById('report-title')?.textContent || '').includes('variant-one')"
             )
             self.assertNotIn("variant=one", page.locator("#meta-source").inner_text())
             raw_session_1 = page.evaluate("sessionStorage.getItem('skill-scanner-session-v1') || ''")
             self.assertNotIn("variant=one", raw_session_1)
-            with page.expect_response(lambda r: "/api/sanitize/url" in r.url and r.status == 200):
-                page.locator("#sanitize-preview-btn").click()
+            page.locator("#preview-download-btn").wait_for(state="visible")
 
             # Second query on the SAME path must NOT restore variant-one cache
-            with page.expect_response(lambda r: "/api/scan/url" in r.url and r.status == 200):
+            with page.expect_response(lambda r: "/api/sanitize/url" in r.url and r.status == 200):
                 page.goto(f"{url}?url={quote(q2_url, safe='')}", wait_until="networkidle")
+            self._ensure_audit_drawer_open(page)
             page.wait_for_function(
                 "() => (document.getElementById('report-title')?.textContent || '').includes('variant-two')"
             )
@@ -414,6 +422,7 @@ class BrowserE2ETests(unittest.TestCase):
 
             # Plain refresh keeps display-only dossier, strips fetchUrl, and prompts "Re-enter URL"
             page.reload(wait_until="networkidle")
+            self._ensure_audit_drawer_open(page)
             page.wait_for_function(
                 "() => (document.getElementById('report-title')?.textContent || '').includes('variant-two')"
             )
@@ -431,6 +440,7 @@ class BrowserE2ETests(unittest.TestCase):
             page.locator("#url-input").fill("https://github.com/acme/delayed-clear/tree/main")
             page.locator("#url-scan-btn").click()
             self.assertTrue(self.delayed_entered.wait(timeout=3.0))
+            self._ensure_audit_drawer_open(page)
             page.locator("#clear-report-btn").click()
             self.assertTrue(page.locator("#report-dossier").is_hidden())
             self.delayed_release.set()
@@ -456,7 +466,8 @@ class BrowserE2ETests(unittest.TestCase):
             context.close()
 
     def test_main_browser_flows_on_root_and_subpath_mounts(self) -> None:
-        for mount in ("/", "/skill-scanner/"):
+        for mount in ("/", "/skill-cleaner/", "/skill-scanner/"):
+            rate_limiter.reset()
             with self.subTest(mount=mount):
                 self._run_mount_suite(mount)
 

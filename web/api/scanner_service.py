@@ -43,6 +43,7 @@ from skill_scanner.sanitizer import (
 )
 from skill_scanner.verdict import compute_score, determine_verdict
 
+from .cisco_verifier import resolve_cisco_bin, verify_with_cisco
 from .security import PayloadTooLargeError, WebValidationError, normalize_upload_relpath
 
 _ARCHIVE_SUFFIXES = (".zip", ".tar.gz", ".tgz")
@@ -234,6 +235,33 @@ def _file_in_subpath(rel_path: str, subpath: str) -> bool:
     return rel_path == subpath or rel_path.startswith(f"{subpath}/")
 
 
+def _cisco_timeout_for_deadline(deadline: float | None, *, default_seconds: float = 15.0) -> float:
+    if deadline is None:
+        return default_seconds
+    remaining = deadline - time.monotonic()
+    return max(0.5, min(default_seconds, remaining))
+
+
+def _build_verification_summary(
+    before_dir: Path,
+    after_dir: Path,
+    *,
+    deadline: float | None = None,
+) -> dict[str, object]:
+    if resolve_cisco_bin() is None:
+        status = verify_with_cisco(after_dir)
+        return {"before": status, "after": dict(status)}
+    before = verify_with_cisco(
+        before_dir,
+        timeout_seconds=_cisco_timeout_for_deadline(deadline, default_seconds=15.0),
+    )
+    after = verify_with_cisco(
+        after_dir,
+        timeout_seconds=_cisco_timeout_for_deadline(deadline, default_seconds=15.0),
+    )
+    return {"before": before, "after": after}
+
+
 def build_scan_response(
     report: ScanReport,
     files: list[dict[str, object]],
@@ -242,6 +270,7 @@ def build_scan_response(
     display_source: str,
     duration_ms: int,
     include_exports: bool = False,
+    external_verifier: dict[str, object] | None = None,
 ) -> dict[str, object]:
     """Build sanitized JSON payload with telemetry summaries and optional exports."""
     clean_report = dataclasses.replace(report, source=redact_source_url(display_source), receipt_path=None)
@@ -308,6 +337,8 @@ def build_scan_response(
         },
         "exports_available": list(_EXPORTS_AVAILABLE),
     }
+    if external_verifier is not None:
+        payload["external_verifier"] = external_verifier
     if include_exports:
         payload["exports"] = {
             "markdown": render_markdown(clean_report),
@@ -434,13 +465,31 @@ def run_scan_sync(
     check_deadline(deadline, "pre-scan")
     started = time.monotonic()
     bounded_opener = _wrap_deadline_opener(opener, deadline=deadline, resolver=resolver)
+    external_verifier: dict[str, object] | None = None
+    cisco_enabled = resolve_cisco_bin() is not None
+
+    def _capture_cisco(staged_root: Path) -> None:
+        nonlocal external_verifier
+        external_verifier = verify_with_cisco(
+            staged_root,
+            timeout_seconds=_cisco_timeout_for_deadline(deadline, default_seconds=15.0),
+        )
+
+    scan_kwargs: dict[str, object] = {
+        "write_receipt_file": False,
+        "strict": strict,
+        "resolver": resolver,
+        "opener": bounded_opener,
+    }
+    if cisco_enabled:
+        scan_kwargs["on_staged"] = _capture_cisco
+
     report, files, detected_skills = scan_target_detailed(
         target,
-        write_receipt_file=False,
-        strict=strict,
-        resolver=resolver,
-        opener=bounded_opener,
+        **scan_kwargs,  # type: ignore[arg-type]
     )
+    if not cisco_enabled:
+        external_verifier = verify_with_cisco(Path("__unavailable__"))
     check_deadline(deadline, "post-scan")
     elapsed_ms = (
         duration_ms_fn()
@@ -454,6 +503,7 @@ def run_scan_sync(
         display_source=display_source,
         duration_ms=elapsed_ms,
         include_exports=include_exports,
+        external_verifier=external_verifier,
     )
 
 
@@ -729,6 +779,11 @@ def _run_multi_sanitize(
             out_manifest["resolved_ref"] = staged.resolved_ref
 
         if dry_run:
+            out_manifest["verification"] = _build_verification_summary(
+                staged.root_path,
+                dest_root,
+                deadline=deadline,
+            )
             return out_manifest, None
 
         check_deadline(deadline, "zip packaging")
@@ -796,13 +851,14 @@ def run_sanitize_sync(
         check_deadline(deadline, "sanitization")
         with tempfile.TemporaryDirectory(prefix="skill-web-safe-") as out_tmp:
             dest_dir = Path(out_tmp).resolve() / "clean"
+            cisco_available = resolve_cisco_bin() is not None
             manifest = sanitize_staged_candidate(
                 staged,
                 inventory,
                 candidate_id_or_name=skill_name,
                 allow_warn=allow_warn,
                 dest_dir=dest_dir,
-                dry_run=dry_run,
+                dry_run=False if (dry_run and cisco_available) else dry_run,
                 force=True,
                 write_receipt_file=False,
                 source_display=display_source,
@@ -819,8 +875,8 @@ def run_sanitize_sync(
                 sanitized_manifest["resolved_ref"] = staged.resolved_ref
             sanitized_manifest.pop("destination", None)
             sanitized_manifest.pop("receipt_path", None)
-            if not dry_run:
-                sanitized_manifest["status"] = "sanitized"
+            sanitized_manifest["dry_run"] = dry_run
+            sanitized_manifest["status"] = "dry_run" if dry_run else "sanitized"
 
             selected_id = str(sanitized_manifest.get("selected_id") or sanitized_manifest.get("skill_name") or "")
             included_skill_ids = [selected_id] if selected_id else []
@@ -854,6 +910,17 @@ def run_sanitize_sync(
                 )
 
             if dry_run:
+                selected_subpath = str(sanitized_manifest.get("selected_subpath") or ".")
+                before_dir = (
+                    staged.root_path
+                    if selected_subpath == "."
+                    else (staged.root_path / selected_subpath)
+                )
+                sanitized_manifest["verification"] = _build_verification_summary(
+                    before_dir,
+                    dest_dir,
+                    deadline=deadline,
+                )
                 return sanitized_manifest, None
 
             check_deadline(deadline, "zip packaging")

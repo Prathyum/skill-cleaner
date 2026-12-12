@@ -5,7 +5,9 @@
 
   const THEME_STORAGE_KEY = "skill-scanner-theme";
   const SESSION_STORAGE_KEY = "skill-scanner-session-v1";
-  const BASE_PATH = window.location.pathname.startsWith("/skill-scanner") ? "/skill-scanner" : "";
+  const BASE_PATH = window.location.pathname.startsWith("/skill-cleaner")
+    ? "/skill-cleaner"
+    : (window.location.pathname.startsWith("/skill-scanner") ? "/skill-scanner" : "");
   const API_BASE = `${BASE_PATH}/api`;
   const SEVERITY_ORDER = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"];
   const FINDINGS_PAGE_SIZE = 50;
@@ -65,6 +67,7 @@
     folderInput: document.getElementById("folder-input"),
     fileInput: document.getElementById("file-input"),
     uploadLimitNote: document.getElementById("upload-limit-note"),
+    browserLimitNote: document.getElementById("browser-limit-note"),
     stagedBar: document.getElementById("staged-upload-bar"),
     stagedLabel: document.getElementById("staged-label"),
     stagedSizeText: document.getElementById("staged-size-text"),
@@ -73,6 +76,8 @@
     uploadStrict: document.getElementById("upload-strict-checkbox"),
     clearUploadBtn: document.getElementById("clear-upload-btn"),
     uploadScanBtn: document.getElementById("upload-scan-btn"),
+    scanProgress: document.getElementById("scan-progress"),
+    scanProgressLabel: document.getElementById("scan-progress-label"),
     intakeError: document.getElementById("intake-error"),
     intakeErrorTitle: document.getElementById("intake-error-title"),
     intakeErrorBody: document.getElementById("intake-error-body"),
@@ -80,6 +85,8 @@
     intakeErrorEditBtn: document.getElementById("intake-error-edit-btn"),
     scanStatusAnnouncer: document.getElementById("scan-status-announcer"),
     dossier: document.getElementById("report-dossier"),
+    fullAuditDetails: document.getElementById("full-audit-details"),
+    auditDrawerMeta: document.getElementById("audit-drawer-meta"),
     verdictSheet: document.getElementById("verdict-sheet"),
     verdictStamp: document.getElementById("report-verdict-stamp"),
     exitBadge: document.getElementById("report-exit-badge"),
@@ -156,6 +163,8 @@
     sanitizeAlertBody: document.getElementById("sanitize-alert-body"),
     sanitizeAlertActions: document.getElementById("sanitize-alert-actions"),
     sanitizeRescanBtn: document.getElementById("sanitize-rescan-btn"),
+    sanitizeProgress: document.getElementById("sanitize-progress"),
+    sanitizeProgressLabel: document.getElementById("sanitize-progress-label"),
     sanitizeResult: document.getElementById("sanitize-result"),
     briefQuestions: document.getElementById("brief-questions"),
     briefExcerpts: document.getElementById("brief-excerpts"),
@@ -680,8 +689,14 @@
     state.scanning = active;
     els.intakeCard.classList.toggle("is-scanning", active);
     els.urlScanBtn.disabled = active;
-    els.urlScanBtn.textContent = active ? "Scanning…" : "Scan skill";
-    els.uploadScanBtn.textContent = active ? "Scanning…" : "Scan skill";
+    els.urlScanBtn.textContent = active ? "Cleaning…" : "Clean skill";
+    els.uploadScanBtn.textContent = active ? "Cleaning…" : "Clean skill";
+    if (els.scanProgress) {
+      els.scanProgress.classList.toggle("is-hidden", !active);
+    }
+    if (els.scanProgressLabel && active) {
+      els.scanProgressLabel.textContent = "Quarantining and inspecting skill…";
+    }
     if (active) {
       els.uploadScanBtn.disabled = true;
     } else if (state.stagedUpload) {
@@ -694,6 +709,15 @@
     }
     for (const btn of document.querySelectorAll(".demo-btn")) {
       btn.disabled = active;
+    }
+  }
+
+  function setSanitizing(active, labelText) {
+    if (els.sanitizeProgress) {
+      els.sanitizeProgress.classList.toggle("is-hidden", !active);
+    }
+    if (els.sanitizeProgressLabel && labelText) {
+      els.sanitizeProgressLabel.textContent = labelText;
     }
   }
 
@@ -1113,7 +1137,20 @@
       saveSessionState();
       announceScanComplete(data.report);
       els.dossier.scrollIntoView({ behavior: "smooth", block: "start" });
-      els.reportTitle.focus({ preventScroll: true });
+
+      const detectedSkills = (data.summary && data.summary.detected_skills) || [];
+      const shouldAutoPreview =
+        data.report &&
+        data.report.verdict !== "BLOCK" &&
+        detectedSkills.length === 1 &&
+        !isRestoredUploadWithoutFiles() &&
+        !isRestoredUrlWithoutFetchUrl() &&
+        !state.lastPreview;
+      if (shouldAutoPreview) {
+        await runSanitizeRequest(true);
+      } else if (els.fullAuditDetails && els.fullAuditDetails.open) {
+        els.reportTitle.focus({ preventScroll: true });
+      }
     } catch (err) {
       if (reqSeq !== state.scanRequestSeq || (err && err.name === "AbortError")) {
         return;
@@ -1316,6 +1353,14 @@
     els.metaTimestamp.title = report.scanned_at || "";
     els.metaLatency.textContent = `${summary.duration_ms} ms`;
     els.metaVersion.textContent = `v${report.scanner_version}`;
+
+    const totalFindings = (report.findings || []).length;
+    if (els.auditDrawerMeta) {
+      els.auditDrawerMeta.textContent = `${report.verdict} (${report.score}/100), ${totalFindings} finding${totalFindings === 1 ? "" : "s"}`;
+    }
+    if (els.fullAuditDetails) {
+      els.fullAuditDetails.open = String(report.verdict || "") === "BLOCK";
+    }
 
     if (!preserveSelection) {
       initMultiSkillSelection(detectedSkills);
@@ -1933,7 +1978,7 @@
     els.sanitizeSkillSelect.disabled = false;
     els.sanitizePreviewBtn.disabled = false;
     els.sanitizeDownloadBtn.disabled = false;
-    els.jumpSanitizeBtn.classList.remove("is-hidden");
+    els.jumpSanitizeBtn.classList.add("is-hidden");
     syncSelectionUi(detectedSkills);
   }
 
@@ -2090,6 +2135,10 @@
     const activeBtn = dryRun ? els.sanitizePreviewBtn : els.sanitizeDownloadBtn;
     const origBtnText = activeBtn.textContent;
     activeBtn.textContent = dryRun ? "Previewing…" : "Building .zip…";
+    setSanitizing(
+      true,
+      dryRun ? "Stripping risky files and verifying clean bundle…" : "Packaging verified clean .zip…"
+    );
 
     try {
       let resp;
@@ -2175,6 +2224,7 @@
         err && err.message ? err.message : "Network error while sanitizing bundle."
       );
     } finally {
+      setSanitizing(false);
       activeBtn.textContent = origBtnText;
       const detectedSkills = (state.lastScan && state.lastScan.summary && state.lastScan.summary.detected_skills) || [];
       syncSelectionUi(detectedSkills);
@@ -2212,6 +2262,60 @@
     return group;
   }
 
+  function buildVerificationStrip(manifest, preReport) {
+    const verification = manifest.verification;
+    const beforeExternal = verification && verification.before;
+    const afterExternal = verification && verification.after;
+    const hasExternal = Boolean(afterExternal && afterExternal.available);
+
+    const strip = el("div", hasExternal ? "verification-strip" : "verification-strip is-single");
+    const postVerdict = String(manifest.post_scan_verdict || "PASS");
+    const postScore = Number(manifest.post_scan_score || 0);
+    const strippedCount = Number(manifest.stripped_count || 0);
+    const cleanChanges = manifest.sanitized_files || [];
+
+    const staticCard = el("div", "verification-card");
+    const staticHead = el("div", "verification-card-head");
+    staticHead.appendChild(el("span", "verification-card-title", "SkillCleaner verification"));
+    staticHead.appendChild(el("span", `verdict-stamp is-${postVerdict.toLowerCase()}`, `${postVerdict} (${postScore}/100)`));
+    staticCard.appendChild(staticHead);
+    const mdCleanSuffix = cleanChanges.length > 0
+      ? `, ${cleanChanges.length} markdown sanitized`
+      : "";
+    const detailText = preReport
+      ? `Cleaned from ${preReport.verdict} (${preReport.score}/100) to ${postVerdict} (${postScore}/100) · ${strippedCount} item${strippedCount === 1 ? "" : "s"} removed${mdCleanSuffix}`
+      : `Verified ${postVerdict} (${postScore}/100) · ${strippedCount} item${strippedCount === 1 ? "" : "s"} removed${mdCleanSuffix}`;
+    staticCard.appendChild(el("p", "verification-card-detail mono-text", detailText));
+    strip.appendChild(staticCard);
+
+    if (hasExternal) {
+      const extCard = el("div", "verification-card");
+      const extHead = el("div", "verification-card-head");
+      extHead.appendChild(el("span", "verification-card-title", "Deep static verification"));
+      const isSafe = Boolean(afterExternal.is_safe);
+      const afterSev = String(afterExternal.max_severity || "SAFE").toUpperCase();
+      const afterCount = Number(afterExternal.findings_count || 0);
+      const badgeClass = isSafe ? "is-pass" : (afterSev === "CRITICAL" || afterSev === "HIGH" ? "is-block" : "is-warn");
+      const badgeText = isSafe ? `AFTER: SAFE (${afterCount})` : `AFTER: ${afterSev} (${afterCount})`;
+      extHead.appendChild(el("span", `verdict-stamp ${badgeClass}`, badgeText));
+      extCard.appendChild(extHead);
+
+      const beforePart = beforeExternal && beforeExternal.available
+        ? `Before: ${String(beforeExternal.max_severity || "SAFE").toUpperCase()} (${Number(beforeExternal.findings_count || 0)}) -> `
+        : "";
+      extCard.appendChild(
+        el(
+          "p",
+          "verification-card-detail mono-text",
+          `${beforePart}After: ${afterSev} (${afterCount} finding${afterCount === 1 ? "" : "s"})`
+        )
+      );
+      strip.appendChild(extCard);
+    }
+
+    return strip;
+  }
+
   function renderSanitizePreview(manifest) {
     clearChildren(els.sanitizeResult);
     const postVerdict = String(manifest.post_scan_verdict || "PASS");
@@ -2224,22 +2328,15 @@
 
     const headerBar = el("div", "preview-header-bar");
     const headerMeta = el("div", "preview-header-meta");
-    headerMeta.appendChild(el("span", `verdict-stamp is-${postVerdict.toLowerCase()}`, `POST-SCAN: ${postVerdict}`));
-    if (preReport) {
-      headerMeta.appendChild(
-        el("span", "tag-pill", `${preReport.verdict} ${preReport.score}/100 -> ${postVerdict} ${manifest.post_scan_score}/100`)
-      );
-    } else {
-      headerMeta.appendChild(el("span", "tag-pill", `score ${manifest.post_scan_score}/100`));
-    }
+    headerMeta.appendChild(el("span", `verdict-stamp is-${postVerdict.toLowerCase()}`, `READY: ${postVerdict}`));
     if (manifest.multi_skill_mode) {
-      headerMeta.appendChild(el("span", "tag-pill", `${included.length} included · ${skipped.length} excluded · ${keptFiles.length} files`));
+      headerMeta.appendChild(el("span", "tag-pill", `${included.length} included, ${skipped.length} excluded, ${keptFiles.length} files`));
     } else {
-      headerMeta.appendChild(el("span", "tag-pill", `${manifest.skill_name} · ${keptFiles.length} kept · ${manifest.stripped_count} removed`));
+      headerMeta.appendChild(el("span", "tag-pill", `${manifest.skill_name}: ${keptFiles.length} kept, ${manifest.stripped_count} removed`));
     }
     headerBar.appendChild(headerMeta);
 
-    const directDownloadBtn = el("button", "btn btn-primary btn-compact", "Download previewed .zip");
+    const directDownloadBtn = el("button", "btn btn-secondary btn-compact", "Download previewed .zip");
     directDownloadBtn.id = "preview-download-btn";
     directDownloadBtn.type = "button";
     directDownloadBtn.addEventListener("click", () => {
@@ -2260,6 +2357,7 @@
     });
     headerBar.appendChild(directDownloadBtn);
     els.sanitizeResult.appendChild(headerBar);
+    els.sanitizeResult.appendChild(buildVerificationStrip(manifest, preReport));
 
     const cols = el("div", "sanitize-columns");
 
@@ -2630,6 +2728,12 @@
       els.healthPill.appendChild(document.createTextNode(`v${state.health.scanner_version}`));
       els.healthPill.appendChild(el("span", "health-limit-suffix", ` · max ${limitLabel}`));
       els.uploadLimitNote.textContent = `Skips node_modules and .venv; keeps .git/hooks and .git/config. Max ${limitLabel}.`;
+      if (els.browserLimitNote) {
+        clearChildren(els.browserLimitNote);
+        els.browserLimitNote.appendChild(document.createTextNode("Clean and download a verified "));
+        els.browserLimitNote.appendChild(el("code", "", ".zip"));
+        els.browserLimitNote.appendChild(document.createTextNode(` (up to ${limitLabel} uploads)`));
+      }
     } catch {
       els.healthPill.textContent = "Engine offline";
     }

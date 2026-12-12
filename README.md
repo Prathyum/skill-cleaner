@@ -6,13 +6,13 @@
   </picture>
   <p><strong>Inspect AI agent skills before they touch your workspace.</strong></p>
   <p>
-    <a href="https://prathyum.com/skill-scanner"><img src="https://img.shields.io/badge/Try%20Live-prathyum.com%2Fskill--scanner-0e6b47?style=flat-square" alt="Try Live at prathyum.com/skill-scanner"></a>
+    <a href="https://prathyum.com/skill-cleaner"><img src="https://img.shields.io/badge/Try%20Live-prathyum.com%2Fskill--cleaner-0e6b47?style=flat-square" alt="Try Live at prathyum.com/skill-cleaner"></a>
     <img src="https://img.shields.io/badge/Python-3.13%2B-172030?style=flat-square" alt="Python 3.13+">
     <img src="https://img.shields.io/badge/Dependencies-0%20Runtime-b83227?style=flat-square" alt="Zero Runtime Dependencies">
     <img src="https://img.shields.io/badge/Output-Text%20%7C%20JSON%20%7C%20SARIF%202.1.0-1f5ea8?style=flat-square" alt="Output Formats">
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-4a586e?style=flat-square" alt="License: Apache 2.0"></a>
   </p>
-  <p><a href="https://prathyum.com/skill-scanner"><strong>Scan a skill online now</strong></a> (zero-execution static checks, exports a clean .zip) or <a href="#quick-start-cli">run the CLI locally</a>.</p>
+  <p><a href="https://prathyum.com/skill-cleaner"><strong>Clean a skill online now</strong></a> (zero-execution static checks, exports a clean .zip) or <a href="#quick-start-cli">run the CLI locally</a>.</p>
 </div>
 
 ---
@@ -25,19 +25,20 @@ Agent skills (`SKILL.md`, `scripts/`, `hooks.json`, `.mcp.json`, plugins) inheri
 uvx --from git+https://github.com/Prathyum/skill-scanner skill-scan scan https://github.com/owner/repo
 ```
 
-| Capability | Web app (`prathyum.com/skill-scanner`) | CLI (`skill-scan`) |
+| Capability | Web app (`prathyum.com/skill-cleaner`) | CLI (`skill-scan`) |
 | --- | --- | --- |
 | One-off URL, folder, or archive scan | Yes (up to 4 MB upload) | Yes (up to 15 MB) |
 | Selective clean `.zip` export & reports | Yes | Yes |
 | Direct `install-safe` (single or `--all`) | No | Yes |
 | 7-day SHA-256 receipts & `PreToolUse` auto-scan hook | No | Yes |
 
-## Try it online at prathyum.com/skill-scanner
+## Try SkillCleaner online at prathyum.com/skill-cleaner
 
-Paste any public GitHub skill URL or drop a local folder at **[prathyum.com/skill-scanner](https://prathyum.com/skill-scanner)** to inspect it in seconds:
+Paste any public GitHub skill URL or drop a local folder at **[prathyum.com/skill-cleaner](https://prathyum.com/skill-cleaner)** to clean and verify a skill in seconds:
 
-- **Risk dossier:** Score (`0-100`), clickable severity filters, dynamic capability diffs, and `CRITICAL`-first findings.
-- **Selective `.zip` cleaning:** Pick clean skills from multi-skill repos, strip hooks/rules/binaries, preview diffs, and download a re-scanned `.zip`.
+- **Cleaner-first workflow:** Single-skill `PASS` and `WARN` bundles automatically preview stripped hooks, stealth rules, binaries, and hidden Unicode alongside a Before/After verification summary, with one-click clean `.zip` export.
+- **Collapsible full audit:** Inspect the risk score (`0-100`), clickable severity filters, dynamic capability diffs, and `CRITICAL`-first findings on demand inside the audit drawer (auto-expanded when a bundle is `BLOCK`ed).
+- **Optional Cisco AI Defense cross-verification:** When open-source [Cisco AI Defense `cisco-ai-skill-scanner`](https://github.com/cisco-ai-defense/skill-scanner) (YARA-X + bytecode/static rules) is installed in an isolated environment, the web API runs it in a bounded subprocess before and after cleaning while keeping the core `skill-scanner` package at zero runtime dependencies.
 - **Portable exports:** Print/PDF, HTML, Markdown, SARIF `2.1.0`, or raw JSON.
 - **Ephemeral staging & strict CSP:** Uploads stage briefly in isolated temporary storage during inspection and delete automatically once finished, `sessionStorage` strips bulky exports, finding messages/snippets, and URL query strings while retaining recovery metadata, and the UI runs with zero `innerHTML` and strict CSP.
 
@@ -108,6 +109,7 @@ Findings: None
 3. **Static analyzers:** Inspects Markdown prose, Python AST (`ast.parse`), shell scripts, fenced shell blocks, JavaScript/TypeScript files, `package.json`, and harness configs offline with zero execution.
 4. **Capability diff:** Compares `SKILL.md` frontmatter against observed network hosts, env vars, hooks, and MCP servers (`CAP-01`), then generates a Unicode-stripped `review_brief`.
 5. **Verdict & receipts:** Scores deduplicated findings (`0-100`), assigns `PASS` (`0`), `WARN` (`10`), or `BLOCK` (`20`), and records a 7-day SHA-256 receipt (human approvals carry an independent 7-day expiry that rescans do not extend).
+6. **Sanitization & Before/After verification (`install-safe` & SkillCleaner web):** Strips disallowed hooks, rules, binaries, and hidden Unicode, re-scans the kept files to confirm `PASS`, and (when open-source [Cisco AI Defense `cisco-ai-skill-scanner`](https://github.com/cisco-ai-defense/skill-scanner) is configured in `web/api/cisco_verifier.py`) runs Before/After verification in an isolated subprocess.
 
 ## What it catches
 
@@ -208,11 +210,35 @@ uv sync --package skill-scanner-web
 uv run --package skill-scanner-web uvicorn api.index:app --app-dir web --reload
 ```
 
-To deploy your own copy on [Vercel](https://vercel.com/):
+To optionally enable local deep static verification (`cisco-ai-skill-scanner` with YARA-X) behind the SkillCleaner web API without colliding with the `skill_scanner` package name, install it into `.cisco-venv` (gitignored):
+
+```bash
+uv venv --python 3.13 .cisco-venv
+uv pip install --python .cisco-venv/bin/python cisco-ai-skill-scanner
+```
+
+When `.cisco-venv/bin/skill-scanner` (or `SKILL_CLEANER_CISCO_BIN`) is absent, such as on Vercel's 250 MB serverless target, the web API skips the subprocess verifier and relies on the core zero-dependency scanner. Set `SKILL_CLEANER_CISCO_DISABLE=1` to disable it explicitly in tests or local runs.
+
+To deploy your own copy on [Vercel](https://vercel.com/) (lightweight core scanner without the 456 MB `cisco-ai-skill-scanner` dependency):
 
 1. Import this repository and set **Root Directory** to `web`.
 2. Enable **Include source files outside of the Root Directory** so Vercel can resolve the root `skill-scanner` package.
 3. Optionally set `GITHUB_TOKEN` in Environment Variables to raise GitHub API limits from `60` to `5,000` requests/hour (public web uploads cap at `4 MB` to stay under Vercel's `4.5 MB` request body limit).
+
+### Deploy to Google Cloud Run (with Cisco AI Defense)
+
+Because `cisco-ai-skill-scanner` (`yara-x`, `onnxruntime`, `magika`, `litellm`) exceeds Vercel's 250 MB serverless bundle limit, the root [Dockerfile](Dockerfile) packages FastAPI plus an isolated `/app/.cisco-venv` for Google Cloud Run:
+
+```bash
+gcloud run deploy skill-cleaner \
+  --source . \
+  --region europe-west1 \
+  --memory 2Gi \
+  --cpu 2 \
+  --min-instances 0 \
+  --timeout 60 \
+  --allow-unauthenticated
+```
 
 ## Verification and contributing
 
