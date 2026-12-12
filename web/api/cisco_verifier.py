@@ -20,8 +20,8 @@ import threading
 import time
 from pathlib import Path
 
-_DEFAULT_TIMEOUT_SECONDS = 15.0
-_WARMUP_TIMEOUT_SECONDS = 25.0
+_DEFAULT_TIMEOUT_SECONDS = 25.0
+_WARMUP_TIMEOUT_SECONDS = 30.0
 _MAX_MULTI_SKILL_DIRS = 5
 _MAX_FINDINGS_RETURNED = 50
 _TMP_PATH_RE = re.compile(r"(?:/private)?/(?:tmp|var/folders)[^\s'\"`]+")
@@ -197,20 +197,30 @@ class _WarmCiscoWorker:
     """Thread-safe persistent subprocess running SkillScanner in the isolated venv."""
 
     def __init__(self) -> None:
-        self._lock = threading.Lock()
+        self._state_lock = threading.Lock()
+        self._io_lock = threading.Lock()
+        self._attempt_event = threading.Event()
+        self._warming = False
+        self._last_error: str | None = None
         self._proc: subprocess.Popen[str] | None = None
         self._python_bin: str | None = None
 
-    def _reset_locked(self) -> None:
-        proc = self._proc
-        self._proc = None
-        self._python_bin = None
-        if proc is not None:
-            try:
-                proc.kill()
-                proc.wait(timeout=1.0)
-            except Exception:
-                pass
+    @staticmethod
+    def _kill_proc(proc: subprocess.Popen[str] | None) -> None:
+        if proc is None:
+            return
+        try:
+            proc.kill()
+            proc.wait(timeout=1.0)
+        except Exception:
+            pass
+
+    def _reset_proc(self) -> None:
+        with self._state_lock:
+            proc = self._proc
+            self._proc = None
+            self._attempt_event.clear()
+        self._kill_proc(proc)
 
     def _readline_timed(self, proc: subprocess.Popen[str], timeout_seconds: float) -> str:
         assert proc.stdout is not None
@@ -222,32 +232,62 @@ class _WarmCiscoWorker:
             raise RuntimeError("Cisco verifier worker exited unexpectedly.")
         return line.strip()
 
-    def _ensure_started_locked(self, python_bin: str, timeout_seconds: float) -> subprocess.Popen[str]:
-        if (
-            self._proc is not None
-            and self._proc.poll() is None
-            and self._python_bin == python_bin
-        ):
-            return self._proc
+    def start_warmup(self, python_bin: str) -> threading.Thread | None:
+        with self._state_lock:
+            if (
+                self._proc is not None
+                and self._proc.poll() is None
+                and self._python_bin == python_bin
+                and self._attempt_event.is_set()
+            ):
+                return None
+            if self._warming and self._python_bin == python_bin:
+                return None
+            self._attempt_event.clear()
+            self._last_error = None
+            self._warming = True
+            self._python_bin = python_bin
 
-        self._reset_locked()
-        proc = subprocess.Popen(
-            [python_bin, "-u", "-c", _WORKER_SCRIPT],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            text=True,
-            bufsize=1,
-            env=_build_worker_env(),
-            cwd=tempfile.gettempdir(),
-        )
-        self._proc = proc
-        self._python_bin = python_bin
-        ready_line = self._readline_timed(proc, timeout_seconds)
-        ready_data = json.loads(ready_line)
-        if not isinstance(ready_data, dict) or not ready_data.get("ready"):
-            raise RuntimeError("Cisco worker failed readiness handshake.")
-        return proc
+        def _run_warmup() -> None:
+            proc: subprocess.Popen[str] | None = None
+            old_proc: subprocess.Popen[str] | None = None
+            try:
+                proc = subprocess.Popen(
+                    [python_bin, "-u", "-c", _WORKER_SCRIPT],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                    bufsize=1,
+                    env=_build_worker_env(),
+                    cwd=tempfile.gettempdir(),
+                )
+                ready_line = self._readline_timed(proc, _WARMUP_TIMEOUT_SECONDS)
+                ready_data = json.loads(ready_line)
+                if not isinstance(ready_data, dict) or not ready_data.get("ready"):
+                    raise RuntimeError("Cisco worker failed readiness handshake.")
+                with self._state_lock:
+                    old_proc = self._proc
+                    self._proc = proc
+                    self._python_bin = python_bin
+                    self._last_error = None
+                    self._warming = False
+                    self._attempt_event.set()
+                    proc = None
+            except Exception as exc:
+                with self._state_lock:
+                    old_proc = self._proc
+                    self._proc = None
+                    self._last_error = f"Cisco verifier worker failed: {exc}"
+                    self._warming = False
+                    self._attempt_event.set()
+            finally:
+                self._kill_proc(proc)
+                self._kill_proc(old_proc)
+
+        thread = threading.Thread(target=_run_warmup, name="cisco-worker-warmup", daemon=True)
+        thread.start()
+        return thread
 
     def scan_dir(
         self,
@@ -258,25 +298,34 @@ class _WarmCiscoWorker:
         prefix: str = "",
     ) -> dict[str, object]:
         deadline = time.monotonic() + max(0.5, float(timeout_seconds))
-        with self._lock:
+        self.start_warmup(python_bin)
+        if not self._attempt_event.wait(timeout=max(0.1, deadline - time.monotonic())):
+            return _unavailable(f"Cisco verification timed out after {timeout_seconds:g}s.")
+
+        with self._io_lock:
+            with self._state_lock:
+                proc = self._proc
+                last_error = self._last_error
+                proc_python = self._python_bin
+            if proc is None or proc.poll() is not None or proc_python != python_bin:
+                self._reset_proc()
+                return _unavailable(last_error or "Cisco verifier worker is unavailable.")
+
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.1:
+                return _unavailable(f"Cisco verification timed out after {timeout_seconds:g}s.")
+
             try:
-                startup_budget = deadline - time.monotonic()
-                if startup_budget <= 0.1:
-                    raise TimeoutError(f"Cisco verification timed out after {timeout_seconds:g}s.")
-                proc = self._ensure_started_locked(python_bin, startup_budget)
-                remaining = deadline - time.monotonic()
-                if remaining <= 0.1:
-                    raise TimeoutError(f"Cisco verification timed out after {timeout_seconds:g}s.")
                 assert proc.stdin is not None
                 proc.stdin.write(json.dumps({"path": str(skill_dir)}) + "\n")
                 proc.stdin.flush()
                 resp_line = self._readline_timed(proc, remaining)
                 resp = json.loads(resp_line)
             except TimeoutError as exc:
-                self._reset_locked()
+                self._reset_proc()
                 return _unavailable(str(exc))
             except Exception as exc:
-                self._reset_locked()
+                self._reset_proc()
                 return _unavailable(f"Cisco verifier worker failed: {exc}")
 
         if not isinstance(resp, dict) or not resp.get("ok"):
@@ -296,17 +345,7 @@ def warmup_cisco_worker_async() -> threading.Thread | None:
     isolated_python = _resolve_isolated_python(bin_path)
     if isolated_python is None:
         return None
-
-    def _run_warmup() -> None:
-        with _WARM_WORKER._lock:
-            try:
-                _WARM_WORKER._ensure_started_locked(isolated_python, _WARMUP_TIMEOUT_SECONDS)
-            except Exception:
-                _WARM_WORKER._reset_locked()
-
-    thread = threading.Thread(target=_run_warmup, name="cisco-worker-warmup", daemon=True)
-    thread.start()
-    return thread
+    return _WARM_WORKER.start_warmup(isolated_python)
 
 
 def _scan_single_skill_dir(
