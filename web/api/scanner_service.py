@@ -238,8 +238,10 @@ def _file_in_subpath(rel_path: str, subpath: str) -> bool:
 def _cisco_timeout_for_deadline(deadline: float | None, *, default_seconds: float = 15.0) -> float:
     if deadline is None:
         return default_seconds
-    remaining = deadline - time.monotonic()
-    return max(0.5, min(default_seconds, remaining))
+    remaining = (deadline - time.monotonic()) - 2.0
+    if remaining <= 0.5:
+        return 0.5
+    return min(default_seconds, remaining)
 
 
 def _build_verification_summary(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
 import inspect
 import re
 import socket
@@ -23,6 +24,7 @@ from skill_scanner.intake import IntakeError
 from skill_scanner.models import redact_source_url
 from skill_scanner.sanitizer import MultipleSkillsFoundError, SanitizeError, UnsafeSkillError
 
+from .cisco_verifier import warmup_cisco_worker_async
 from .demos import stage_demo_fixture
 from .scanner_service import (
     ContentChangedError,
@@ -64,12 +66,19 @@ _UPLOAD_PATHS = frozenset(
     }
 )
 
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    warmup_cisco_worker_async()
+    yield
+
+
 app = FastAPI(
     title="SkillCleaner Web API",
     version=__version__,
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
+    lifespan=_lifespan,
 )
 
 api_router = APIRouter()

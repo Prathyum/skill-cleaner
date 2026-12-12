@@ -260,14 +260,17 @@ class _WarmCiscoWorker:
         deadline = time.monotonic() + max(0.5, float(timeout_seconds))
         with self._lock:
             try:
-                is_cold = self._proc is None or self._proc.poll() is not None
-                startup_budget = max(timeout_seconds, _WARMUP_TIMEOUT_SECONDS) if is_cold else timeout_seconds
+                startup_budget = deadline - time.monotonic()
+                if startup_budget <= 0.1:
+                    raise TimeoutError(f"Cisco verification timed out after {timeout_seconds:g}s.")
                 proc = self._ensure_started_locked(python_bin, startup_budget)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0.1:
+                    raise TimeoutError(f"Cisco verification timed out after {timeout_seconds:g}s.")
                 assert proc.stdin is not None
                 proc.stdin.write(json.dumps({"path": str(skill_dir)}) + "\n")
                 proc.stdin.flush()
-                remaining = max(0.5, deadline - time.monotonic())
-                resp_line = self._readline_timed(proc, remaining if not is_cold else max(remaining, 10.0))
+                resp_line = self._readline_timed(proc, remaining)
                 resp = json.loads(resp_line)
             except TimeoutError as exc:
                 self._reset_locked()
@@ -283,6 +286,27 @@ class _WarmCiscoWorker:
 
 
 _WARM_WORKER = _WarmCiscoWorker()
+
+
+def warmup_cisco_worker_async() -> threading.Thread | None:
+    """Pre-warm the persistent Cisco verifier worker in a background daemon thread."""
+    bin_path = resolve_cisco_bin()
+    if bin_path is None:
+        return None
+    isolated_python = _resolve_isolated_python(bin_path)
+    if isolated_python is None:
+        return None
+
+    def _run_warmup() -> None:
+        with _WARM_WORKER._lock:
+            try:
+                _WARM_WORKER._ensure_started_locked(isolated_python, _WARMUP_TIMEOUT_SECONDS)
+            except Exception:
+                _WARM_WORKER._reset_locked()
+
+    thread = threading.Thread(target=_run_warmup, name="cisco-worker-warmup", daemon=True)
+    thread.start()
+    return thread
 
 
 def _scan_single_skill_dir(
