@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import select
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -22,6 +24,7 @@ _DEFAULT_TIMEOUT_SECONDS = 15.0
 _WARMUP_TIMEOUT_SECONDS = 25.0
 _MAX_MULTI_SKILL_DIRS = 5
 _MAX_FINDINGS_RETURNED = 50
+_TMP_PATH_RE = re.compile(r"(?:/private)?/(?:tmp|var/folders)[^\s'\"`]+")
 _SEVERITY_RANK = {
     "SAFE": 0,
     "INFO": 1,
@@ -105,11 +108,33 @@ def _redact_finding_path(raw_path: str, target_dir: Path, prefix: str = "") -> s
     return cleaned
 
 
+def _build_worker_env() -> dict[str, str]:
+    """Return a scrubbed environment for Cisco subprocesses without parent secrets."""
+    tmp_dir = "/tmp" if os.path.isdir("/tmp") else tempfile.gettempdir()
+    return {
+        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+        "HOME": tmp_dir,
+        "TMPDIR": tmp_dir,
+        "PYTHONNOUSERSITE": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "LANG": "C.UTF-8",
+        "LC_ALL": "C.UTF-8",
+    }
+
+
+def _redact_error_paths(message: str) -> str:
+    redacted = _TMP_PATH_RE.sub("<temp-path>", message or "")
+    sys_tmp = tempfile.gettempdir()
+    if sys_tmp and sys_tmp in redacted:
+        redacted = redacted.replace(sys_tmp, "<temp-path>")
+    return redacted
+
+
 def _unavailable(reason: str) -> dict[str, object]:
     return {
         "engine": "cisco-ai-skill-scanner",
         "available": False,
-        "reason": reason,
+        "reason": _redact_error_paths(reason),
     }
 
 
@@ -213,6 +238,8 @@ class _WarmCiscoWorker:
             stderr=subprocess.DEVNULL,
             text=True,
             bufsize=1,
+            env=_build_worker_env(),
+            cwd=tempfile.gettempdir(),
         )
         self._proc = proc
         self._python_bin = python_bin
@@ -281,6 +308,8 @@ def _scan_single_skill_dir(
             text=True,
             timeout=max(0.5, float(timeout_seconds)),
             check=False,
+            env=_build_worker_env(),
+            cwd=tempfile.gettempdir(),
         )
     except subprocess.TimeoutExpired:
         return _unavailable(f"Cisco verification timed out after {timeout_seconds:g}s.")
