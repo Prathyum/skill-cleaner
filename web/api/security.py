@@ -21,7 +21,9 @@ UPLOAD_MULTIPART_OVERHEAD_BYTES = 256 * 1024
 MAX_UPLOAD_FILES = 500
 MAX_URL_LENGTH = 2048
 MAX_CONCURRENT_SCANS = 8
-SCAN_TIMEOUT_SECONDS = 20.0
+VERCEL_SCAN_TIMEOUT_SECONDS = 20.0
+CLOUD_RUN_SCAN_TIMEOUT_SECONDS = 45.0
+SCAN_TIMEOUT_SECONDS = VERCEL_SCAN_TIMEOUT_SECONDS if os.environ.get("VERCEL") else CLOUD_RUN_SCAN_TIMEOUT_SECONDS
 DEFAULT_RATE_LIMIT_RPM = 30
 
 CONTENT_SECURITY_POLICY = (
@@ -117,7 +119,9 @@ def get_scan_timeout_seconds(default: float | None = None) -> float:
             return max(0.01, float(raw))
         except ValueError:
             pass
-    return SCAN_TIMEOUT_SECONDS if default is None else float(default)
+    if default is not None:
+        return float(default)
+    return VERCEL_SCAN_TIMEOUT_SECONDS if is_vercel_env() else CLOUD_RUN_SCAN_TIMEOUT_SECONDS
 
 
 def validate_web_url(

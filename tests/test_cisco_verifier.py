@@ -266,3 +266,26 @@ class CiscoVerifierTests(unittest.TestCase):
         kwargs = popen_mock.call_args.kwargs
         self.assertNotIn("GITHUB_TOKEN", kwargs["env"])
         self.assertEqual(kwargs["cwd"], tempfile.gettempdir())
+
+    def test_warm_worker_strictly_obeys_caller_timeout_and_warmup_skips_when_disabled(self) -> None:
+        os.environ["SKILL_CLEANER_CISCO_DISABLE"] = "1"
+        self.assertIsNone(cisco_verifier.warmup_cisco_worker_async())
+        os.environ.pop("SKILL_CLEANER_CISCO_DISABLE", None)
+
+        seen_timeouts: list[float] = []
+
+        class SlowFakeWorker(cisco_verifier._WarmCiscoWorker):
+            def _ensure_started_locked(self, python_bin: str, timeout_seconds: float):
+                seen_timeouts.append(timeout_seconds)
+                raise TimeoutError(f"Cisco verification timed out after {timeout_seconds:g}s.")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            skill_dir = Path(tmp) / "budget-test"
+            skill_dir.mkdir()
+            (skill_dir / "SKILL.md").write_text("---\nname: budget\ndescription: Clean.\n---\n", encoding="utf-8")
+
+            worker = SlowFakeWorker()
+            res = worker.scan_dir("/app/.cisco-venv/bin/python", skill_dir, timeout_seconds=1.2)
+            self.assertFalse(res["available"])
+            self.assertEqual(len(seen_timeouts), 1)
+            self.assertLessEqual(seen_timeouts[0], 1.25)
