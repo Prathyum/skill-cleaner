@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo-light.svg">
-    <img alt="skill-scanner: scan agent skills before running them" src="docs/assets/logo-light.svg" width="340">
+    <img alt="SkillCleaner: clean AI agent skills before running them" src="docs/assets/logo-light.svg" width="340">
   </picture>
   <p><strong>Inspect AI agent skills before they touch your workspace.</strong></p>
   <p>
@@ -19,10 +19,10 @@
 
 Agent skills (`SKILL.md`, `scripts/`, `hooks.json`, `.mcp.json`, plugins) inherit your coding agent's filesystem, shell, and credential access across any agent harness or coding application.
 
-**`skill-scanner`** (`skill-clean` CLI) runs a zero-execution static security audit on folders, archives, and GitHub URLs (Python `3.13` stdlib only), strips risky sidecars with `skill-clean clean`, and verifies installed skills against 7-day SHA-256 receipts. Read the [background write-up](https://prathyum.com/gyan/skill-scanner) or run a one-off check right from GitHub:
+**`SkillCleaner`** (`skill-clean` CLI) runs a zero-execution static security audit on folders, archives, and GitHub URLs (Python `3.13` stdlib only), strips risky sidecars with `skill-clean clean`, and verifies installed skills against 7-day SHA-256 receipts. Read the [background write-up](https://prathyum.com/gyan/skill-scanner) or run a one-off check right from GitHub:
 
 ```bash
-uvx --from git+https://github.com/Prathyum/skill-scanner skill-clean scan https://github.com/owner/repo
+uvx --from git+https://github.com/Prathyum/skill-cleaner skill-clean scan https://github.com/owner/repo
 ```
 
 | Capability | Web app (`prathyum.com/skill-cleaner`) | CLI (`skill-clean`) |
@@ -42,7 +42,7 @@ Paste any public GitHub skill URL or drop a local folder at **[prathyum.com/skil
 - **Portable exports:** Print/PDF, HTML, Markdown, SARIF `2.1.0`, or raw JSON.
 - **Ephemeral staging & strict CSP:** Uploads stage briefly in isolated temporary storage during inspection and delete automatically once finished, `sessionStorage` strips bulky exports, finding messages/snippets, and URL query strings while retaining recovery metadata, and the UI runs with zero `innerHTML` and strict CSP.
 
-## When to use Skill Scanner
+## When to use SkillCleaner
 
 - **Audit an untrusted agent skill before installing:** Inspect `SKILL.md`, hooks, `.mcp.json`, and bundled scripts without running `git clone` or executing repo code.
 - **Detect hidden prompt injection and malicious hooks:** Flag invisible Unicode tags, directive HTML comments, `curl | bash` installers, `eval`/`exec` obfuscation, and credential path reads.
@@ -54,8 +54,8 @@ You need Python `3.13+` and [`uv`](https://docs.astral.sh/uv/).
 
 ```bash
 # 1. Clone and set up the project environment
-git clone https://github.com/Prathyum/skill-scanner.git
-cd skill-scanner
+git clone https://github.com/Prathyum/skill-cleaner.git
+cd skill-cleaner
 uv sync --python 3.13
 
 # 2. Scan a local skill, archive, or GitHub URL
@@ -74,8 +74,8 @@ Prefer running without cloning? Use `uvx` for one-off checks (harness adapters i
 
 ```bash
 # Run a one-off scan or clean .zip export straight from GitHub
-uvx --from git+https://github.com/Prathyum/skill-scanner skill-clean scan https://github.com/owner/repo
-uvx --from git+https://github.com/Prathyum/skill-scanner skill-clean clean https://github.com/owner/repo --out clean.zip
+uvx --from git+https://github.com/Prathyum/skill-cleaner skill-clean scan https://github.com/owner/repo
+uvx --from git+https://github.com/Prathyum/skill-cleaner skill-clean clean https://github.com/owner/repo --out clean.zip
 
 # Or install globally from a local clone while keeping adapters linked
 uv tool install --editable .
