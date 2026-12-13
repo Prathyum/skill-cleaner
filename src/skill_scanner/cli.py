@@ -1,4 +1,4 @@
-"""Command-line interface for Skill Scanner."""
+"""Command-line interface for SkillCleaner (`skill-clean`)."""
 
 from __future__ import annotations
 
@@ -12,10 +12,10 @@ from . import __version__
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="skill-scan",
-        description="Zero-execution pre-flight security scanner for AI agent skills and plugins.",
+        prog="skill-clean",
+        description="Zero-execution static security cleaner and PreToolUse gate for AI agent skills.",
     )
-    parser.add_argument("--version", action="version", version=f"skill-scan {__version__}")
+    parser.add_argument("--version", action="version", version=f"skill-clean {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     scan_p = sub.add_parser("scan", help="Scan a local skill, archive, GitHub URL, or HTTPS skill URL.")
@@ -40,7 +40,6 @@ def _build_parser() -> argparse.ArgumentParser:
         default="auto",
         help="Hook event JSON schema (default: auto-detect from stdin).",
     )
-    hook_p.add_argument("--harness", dest="_legacy_harness", default=None, help=argparse.SUPPRESS)
 
     inst_p = sub.add_parser("install-adapter", help="Explicitly install portable skill or hook plugin adapters.")
     inst_p.add_argument("--target", choices=["skill", "plugin"], required=True)
@@ -51,22 +50,30 @@ def _build_parser() -> argparse.ArgumentParser:
     inst_p.add_argument("--dry-run", action="store_true", help="Preview installation paths without modifying disk.")
     inst_p.add_argument("--force", action="store_true", help="Overwrite existing destination files.")
 
-    safe_p = sub.add_parser("install-safe", help="Quarantine-scan, strip unsafe files/hooks, re-verify, and install only clean skill files.")
-    safe_p.add_argument("target", help="Local path, .zip/.tar.gz, GitHub URL, or HTTPS URL.")
-    safe_p.add_argument("--skill", dest="skill_name", help="Specific skill name/folder when repo bundles multiple skills.")
-    safe_p.add_argument(
+    clean_p = sub.add_parser(
+        "clean",
+        help="Quarantine-scan, strip unsafe files/hooks/Unicode, re-verify, and install clean files or pack a .zip.",
+    )
+    clean_p.add_argument("target", help="Local path, .zip/.tar.gz, GitHub URL, or HTTPS URL.")
+    clean_p.add_argument("--skill", dest="skill_name", help="Specific skill name/folder when repo bundles multiple skills.")
+    clean_p.add_argument(
         "--all",
         dest="install_all",
         action="store_true",
-        help="Install all discovered skills in a multi-skill bundle into <dest>/<slug>.",
+        help="Clean all discovered skills in a multi-skill bundle into <dest>/<slug> or <out.zip>.",
     )
-    safe_p.add_argument(
+    clean_p.add_argument(
         "--dest",
         help="Destination skills root (installs into <dest>/<slug>) or exact skill folder. Defaults to ~/.agents/skills/<slug>.",
     )
-    safe_p.add_argument("--allow-warn", action="store_true", help="Permit WARN verdict after sanitization (default requires PASS).")
-    safe_p.add_argument("--dry-run", action="store_true", help="Preview kept/stripped files without installing.")
-    safe_p.add_argument("--force", action="store_true", help="Overwrite existing destination directory.")
+    clean_p.add_argument(
+        "--out",
+        dest="out_zip",
+        help="Write verified clean skill files to a deterministic .zip archive instead of installing to disk.",
+    )
+    clean_p.add_argument("--allow-warn", action="store_true", help="Permit WARN verdict after sanitization (default requires PASS).")
+    clean_p.add_argument("--dry-run", action="store_true", help="Preview kept/stripped files without writing disk or .zip.")
+    clean_p.add_argument("--force", action="store_true", help="Overwrite existing destination folder or output .zip archive.")
 
     return parser
 
@@ -84,7 +91,7 @@ def _run_scan(args: argparse.Namespace) -> int:
             keep_quarantine=args.keep_quarantine,
         )
     except IntakeError as exc:
-        print(f"skill-scan error: {exc}", file=sys.stderr)
+        print(f"skill-clean error: {exc}", file=sys.stderr)
         return 2
 
     if args.format == "json":
@@ -110,12 +117,12 @@ def _run_verify(args: argparse.Namespace) -> int:
 
     target_path = Path(args.path).expanduser()
     if not target_path.exists():
-        print(f"skill-scan error: path does not exist: {args.path}", file=sys.stderr)
+        print(f"skill-clean error: path does not exist: {args.path}", file=sys.stderr)
         return 2
     try:
         status, code, receipt = verify_bundle_receipt(target_path)
     except IntakeError as exc:
-        print(f"skill-scan error: {exc}", file=sys.stderr)
+        print(f"skill-clean error: {exc}", file=sys.stderr)
         return 2
 
     payload = {
@@ -134,7 +141,7 @@ def _run_approve(args: argparse.Namespace) -> int:
     try:
         receipt, code = approve_receipt(args.target, force_unsafe=args.force_unsafe)
     except ApprovalDeniedError as exc:
-        print(f"skill-scan approval denied: {exc}", file=sys.stderr)
+        print(f"skill-clean approval denied: {exc}", file=sys.stderr)
         return 2
 
     print(
@@ -156,8 +163,6 @@ def _run_hook_check(args: argparse.Namespace) -> int:
     from .hooks import HookFormat, evaluate_hook
 
     hook_format: HookFormat = args.format
-    if hook_format == "auto" and args._legacy_harness is not None:
-        hook_format = "hook-output" if args._legacy_harness == "claude-code" else "tool-call"
     try:
         raw = sys.stdin.read()
         payload = json.loads(raw) if raw.strip() else {}
@@ -182,38 +187,54 @@ def _run_install_adapter(args: argparse.Namespace) -> int:
             force=args.force,
         )
     except (OSError, ValueError, RuntimeError) as exc:
-        print(f"skill-scan install error: {exc}", file=sys.stderr)
+        print(f"skill-clean install error: {exc}", file=sys.stderr)
         return 2
 
     print(json.dumps(result, indent=2))
     return 0
 
 
-def _run_install_safe(args: argparse.Namespace) -> int:
+def _run_clean(args: argparse.Namespace) -> int:
     from .intake import IntakeError
     from .sanitizer import (
         MultipleSkillsFoundError,
         SanitizeError,
         SkillNotFoundError,
         UnsafeSkillError,
+        export_clean_zip,
         install_safe,
     )
 
+    if args.out_zip and args.dest:
+        print("skill-clean clean error: Cannot combine --out with --dest.", file=sys.stderr)
+        return 2
+
     try:
-        result = install_safe(
-            args.target,
-            skill_name=args.skill_name,
-            install_all=args.install_all,
-            dest=Path(args.dest) if args.dest else None,
-            allow_warn=args.allow_warn,
-            dry_run=args.dry_run,
-            force=args.force,
-        )
+        if args.out_zip:
+            result = export_clean_zip(
+                args.target,
+                Path(args.out_zip),
+                skill_name=args.skill_name,
+                install_all=args.install_all,
+                allow_warn=args.allow_warn,
+                dry_run=args.dry_run,
+                force=args.force,
+            )
+        else:
+            result = install_safe(
+                args.target,
+                skill_name=args.skill_name,
+                install_all=args.install_all,
+                dest=Path(args.dest) if args.dest else None,
+                allow_warn=args.allow_warn,
+                dry_run=args.dry_run,
+                force=args.force,
+            )
     except UnsafeSkillError as exc:
-        print(f"skill-scan install-safe BLOCKED: {exc}", file=sys.stderr)
+        print(f"skill-clean clean BLOCKED: {exc}", file=sys.stderr)
         return 20
     except MultipleSkillsFoundError as exc:
-        print(f"skill-scan install-safe error: {exc}", file=sys.stderr)
+        print(f"skill-clean clean error: {exc}", file=sys.stderr)
         if exc.candidates:
             print("Available skill candidates:", file=sys.stderr)
             for cand in exc.candidates:
@@ -224,7 +245,7 @@ def _run_install_safe(args: argparse.Namespace) -> int:
                 print(f"  - {cid} [slug: {slug}]{extra}", file=sys.stderr)
         return 2
     except SkillNotFoundError as exc:
-        print(f"skill-scan install-safe error: {exc}", file=sys.stderr)
+        print(f"skill-clean clean error: {exc}", file=sys.stderr)
         if exc.candidates:
             print("Available skill candidates:", file=sys.stderr)
             for cand in exc.candidates:
@@ -233,7 +254,7 @@ def _run_install_safe(args: argparse.Namespace) -> int:
                 print(f"  - {cid} [slug: {slug}]", file=sys.stderr)
         return 2
     except (IntakeError, SanitizeError, OSError, ValueError) as exc:
-        print(f"skill-scan install-safe error: {exc}", file=sys.stderr)
+        print(f"skill-clean clean error: {exc}", file=sys.stderr)
         return 2
 
     print(json.dumps(result, indent=2))
@@ -254,6 +275,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "scan":
         return _run_scan(args)
+    if args.command == "clean":
+        return _run_clean(args)
     if args.command == "verify-receipt":
         return _run_verify(args)
     if args.command == "approve":
@@ -262,8 +285,6 @@ def main(argv: list[str] | None = None) -> int:
         return _run_hook_check(args)
     if args.command == "install-adapter":
         return _run_install_adapter(args)
-    if args.command == "install-safe":
-        return _run_install_safe(args)
     return 2
 
 

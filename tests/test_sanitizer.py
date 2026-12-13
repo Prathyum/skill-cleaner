@@ -1,4 +1,4 @@
-"""Tests for the sanitizing skill-scan install-safe installer."""
+"""Tests for the sanitizing skill-clean cleaner & installer."""
 
 from __future__ import annotations
 
@@ -164,7 +164,7 @@ class TestInstallSafeSanitizer(unittest.TestCase):
             )
             out = io.StringIO()
             with redirect_stdout(out), redirect_stderr(io.StringIO()):
-                code = main(["install-safe", str(clean), "--dest", str(dest), "--dry-run"])
+                code = main(["clean", str(clean), "--dest", str(dest), "--dry-run"])
             self.assertEqual(code, 0)
             payload = json.loads(out.getvalue())
             self.assertEqual(payload["post_scan_verdict"], "PASS")
@@ -179,7 +179,7 @@ class TestInstallSafeSanitizer(unittest.TestCase):
                 },
             )
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                bad_code = main(["install-safe", str(evil), "--dest", str(Path(tmp) / "dest" / "evil")])
+                bad_code = main(["clean", str(evil), "--dest", str(Path(tmp) / "dest" / "evil")])
             self.assertEqual(bad_code, 20)
 
     def test_deduplicates_dotdir_harness_mirrors_of_same_skill(self) -> None:
@@ -418,14 +418,14 @@ class TestInstallSafeSanitizer(unittest.TestCase):
             # CLI reports MultipleSkillsFoundError and SkillNotFoundError cleanly with exit 2
             err_multi = io.StringIO()
             with redirect_stdout(io.StringIO()), redirect_stderr(err_multi):
-                code_multi = main(["install-safe", str(repo), "--skill", "guide"])
+                code_multi = main(["clean", str(repo), "--skill", "guide"])
             self.assertEqual(code_multi, 2)
             self.assertIn("pack-a/guide", err_multi.getvalue())
             self.assertIn("pack-b/guide", err_multi.getvalue())
 
             err_missing = io.StringIO()
             with redirect_stdout(io.StringIO()), redirect_stderr(err_missing):
-                code_missing = main(["install-safe", str(repo), "--skill", "nope"])
+                code_missing = main(["clean", str(repo), "--skill", "nope"])
             self.assertEqual(code_missing, 2)
             self.assertIn("pack-a/guide", err_missing.getvalue())
 
@@ -647,7 +647,7 @@ class TestInstallSafeSanitizer(unittest.TestCase):
             out = io.StringIO()
             err = io.StringIO()
             with redirect_stdout(out), redirect_stderr(err):
-                code = main(["install-safe", str(mixed_bundle), "--all", "--dest", str(dest_root)])
+                code = main(["clean", str(mixed_bundle), "--all", "--dest", str(dest_root)])
             self.assertEqual(code, 20)
             payload = json.loads(out.getvalue())
             self.assertEqual(payload["status"], "partial")
@@ -659,7 +659,7 @@ class TestInstallSafeSanitizer(unittest.TestCase):
 
             # CLI exit 2 when combining --all and --skill
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                bad_combo = main(["install-safe", str(bundle), "--all", "--skill", "alpha"])
+                bad_combo = main(["clean", str(bundle), "--all", "--skill", "alpha"])
             self.assertEqual(bad_combo, 2)
 
 

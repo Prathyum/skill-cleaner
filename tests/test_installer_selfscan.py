@@ -73,7 +73,7 @@ class TestInstallerAndSelfScan(unittest.TestCase):
 
             hooks_data = json.loads((dest / "hooks.json").read_text(encoding="utf-8"))
             cmd = hooks_data["skill-scanner-gate"]["PreToolUse"][0]["hooks"][0]["command"]
-            expected_bin = shlex.quote(str((repo_root / ".venv" / "bin" / "skill-scan").resolve()))
+            expected_bin = shlex.quote(str((repo_root / ".venv" / "bin" / "skill-clean").resolve()))
             self.assertIn(expected_bin, cmd)
             self.assertEqual(hooks_data["skill-scanner-gate"]["PreToolUse"][0]["hooks"][0]["timeout"], 15)
 

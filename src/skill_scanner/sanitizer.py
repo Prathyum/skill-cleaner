@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import io
 import os
 import re
 import shutil
 import socket
 import tempfile
 import uuid
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -1087,6 +1089,203 @@ def install_safe(
             "destination_root": str(dest_root),
             "total_candidates": len(candidates),
             "installed_count": len(results),
+            "failed_count": len(failed),
+            "skills": results,
+            "failed": failed,
+        }
+
+
+def pack_clean_zip(root_dir: Path, *, zip_prefix: str = "") -> tuple[bytes, str]:
+    """Pack deterministic .zip from root_dir and compute SHA-256 over kept files."""
+    files = sorted(
+        (p.relative_to(root_dir).as_posix(), p)
+        for p in root_dir.rglob("*")
+        if p.is_file()
+    )
+    hasher = hashlib.sha256()
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for rel_posix, file_path in files:
+            raw_bytes = file_path.read_bytes()
+            file_sha = hashlib.sha256(raw_bytes).hexdigest()
+            hasher.update(rel_posix.encode("utf-8"))
+            hasher.update(b"\x00")
+            hasher.update(file_sha.encode("ascii"))
+            hasher.update(b"\n")
+            arc_name = f"{zip_prefix}/{rel_posix}" if zip_prefix else rel_posix
+            if not zip_prefix:
+                validate_skill_slug(rel_posix.split("/", 1)[0])
+            info = zipfile.ZipInfo(arc_name, date_time=(2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            zf.writestr(info, raw_bytes)
+    return buf.getvalue(), hasher.hexdigest()
+
+
+def export_clean_zip(
+    target: str,
+    out_zip: Path,
+    *,
+    skill_name: str | None = None,
+    install_all: bool = False,
+    allow_warn: bool = False,
+    dry_run: bool = False,
+    force: bool = False,
+    resolver: Callable[..., list[object]] = socket.getaddrinfo,
+    opener: Callable[[str, dict[str, str], float], object] | None = None,
+) -> dict[str, object]:
+    """Quarantine-scan, sanitize, re-verify, and pack clean skill files into a .zip archive."""
+    if install_all and skill_name is not None:
+        raise SanitizeError("Cannot combine --all with --skill.")
+    if skill_name is not None:
+        _validate_skill_selector(skill_name)
+
+    raw_out = Path(out_zip).expanduser()
+    if raw_out.exists() and raw_out.is_dir():
+        raise SanitizeError(f"--out points to a directory, expected a .zip file path: {raw_out}")
+    resolved_out = raw_out.resolve()
+    if not dry_run and resolved_out.exists() and not force:
+        raise SanitizeError(
+            f"Output archive already exists: {resolved_out}. Pass --force to overwrite it."
+        )
+
+    with (
+        tempfile.TemporaryDirectory(prefix="skill-clean-zip-") as tmp_out,
+        stage_target(target, resolver=resolver, opener=opener) as staged,
+    ):
+        tmp_out_root = Path(tmp_out).resolve()
+        inventory = build_inventory(staged)
+
+        if not install_all:
+            res = sanitize_staged_candidate(
+                staged,
+                inventory,
+                candidate_id_or_name=skill_name,
+                allow_warn=allow_warn,
+                dest_dir=tmp_out_root,
+                treat_dest_as_root=True,
+                dry_run=dry_run,
+                force=True,
+                write_receipt_file=False,
+                source_display=target,
+            )
+            results = [res]
+            failed: list[dict[str, object]] = []
+        else:
+            candidates = discover_skill_candidates_from_inventory(inventory)
+            if not candidates:
+                raise SkillNotFoundError(
+                    f"No SKILL.md found inside target: {target}",
+                    requested="",
+                    candidates=[],
+                )
+            results = []
+            failed = []
+            for cand in candidates:
+                try:
+                    res = sanitize_staged_candidate(
+                        staged,
+                        inventory,
+                        candidate_id_or_name=cand["id"],
+                        allow_warn=allow_warn,
+                        dest_dir=tmp_out_root,
+                        treat_dest_as_root=True,
+                        dry_run=dry_run,
+                        force=True,
+                        write_receipt_file=False,
+                        source_display=target,
+                    )
+                    results.append(res)
+                except UnsafeSkillError as exc:
+                    failed.append(
+                        {
+                            "skill_name": cand["slug"],
+                            "id": cand["id"],
+                            "error_type": "unsafe",
+                            "reason": str(exc),
+                        }
+                    )
+                except (SanitizeError, OSError) as exc:
+                    failed.append(
+                        {
+                            "skill_name": cand["slug"],
+                            "id": cand["id"],
+                            "error_type": "error",
+                            "reason": str(exc),
+                        }
+                    )
+
+        if dry_run:
+            if not install_all:
+                return {**results[0], "out_zip": str(resolved_out)}
+            return {
+                "status": "dry_run",
+                "dry_run": True,
+                "batch": True,
+                "source": target,
+                "out_zip": str(resolved_out),
+                "total_candidates": len(results) + len(failed),
+                "exported_count": len(results),
+                "failed_count": len(failed),
+                "skills": results,
+                "failed": failed,
+            }
+
+        if not results:
+            return {
+                "status": "failed",
+                "dry_run": False,
+                "batch": True,
+                "source": target,
+                "out_zip": str(resolved_out),
+                "total_candidates": len(failed),
+                "exported_count": 0,
+                "failed_count": len(failed),
+                "skills": [],
+                "failed": failed,
+            }
+
+        zip_bytes, content_sha = pack_clean_zip(tmp_out_root)
+        resolved_out.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_zip_name = tempfile.mkstemp(
+            prefix=f".{resolved_out.name}.",
+            suffix=".tmp",
+            dir=str(resolved_out.parent),
+        )
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(zip_bytes)
+            os.replace(tmp_zip_name, resolved_out)
+        except Exception:
+            try:
+                os.unlink(tmp_zip_name)
+            except OSError:
+                pass
+            raise
+
+        zip_sha = hashlib.sha256(zip_bytes).hexdigest()
+        if not install_all:
+            single = dict(results[0])
+            single.pop("destination", None)
+            return {
+                **single,
+                "status": "exported",
+                "out_zip": str(resolved_out),
+                "zip_bytes": len(zip_bytes),
+                "zip_sha256": zip_sha,
+                "sanitized_output_sha256": content_sha,
+            }
+        return {
+            "status": "exported" if not failed else "partial",
+            "dry_run": False,
+            "batch": True,
+            "source": target,
+            "out_zip": str(resolved_out),
+            "zip_bytes": len(zip_bytes),
+            "zip_sha256": zip_sha,
+            "sanitized_output_sha256": content_sha,
+            "total_candidates": len(results) + len(failed),
+            "exported_count": len(results),
             "failed_count": len(failed),
             "skills": results,
             "failed": failed,
