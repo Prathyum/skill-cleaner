@@ -102,7 +102,7 @@ Findings: None
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg">
-    <img alt="Skill Scanner quarantine pipeline diagram" src="docs/assets/architecture-light.svg" width="100%">
+    <img alt="SkillCleaner quarantine pipeline diagram" src="docs/assets/architecture-light.svg" width="100%">
   </picture>
 </div>
 
