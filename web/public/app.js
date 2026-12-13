@@ -1,4 +1,4 @@
-/* Skill Scanner Web UI controller (zero inline HTML injection; textContent only) */
+/* SkillCleaner Web UI controller (zero inline HTML injection; textContent only) */
 
 (() => {
   "use strict";
@@ -2563,7 +2563,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>${escapeHtml(exportSlug)} | Skill Scanner Report | ${verdict} (${escapeHtml(report.score)}/100)</title>
+<title>${escapeHtml(exportSlug)} | SkillCleaner Report | ${verdict} (${escapeHtml(report.score)}/100)</title>
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; background: #ffffff; color: #0f172a; margin: 0; padding: 2.5rem 1.25rem; line-height: 1.5; }
   .wrap { max-width: 880px; margin: 0 auto; }

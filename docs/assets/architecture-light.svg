@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 1000 480" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-title architecture-desc" id="architecture-root">
-        <title id="architecture-title">Skill Scanner zero-execution quarantine architecture</title>
+        <title id="architecture-title">SkillCleaner zero-execution quarantine architecture</title>
         <desc id="architecture-desc">Pipeline routing untrusted skills through SSRF-guarded intake, static analyzers, capability scoring, skill-clean sanitization, and SHA-256 PreToolUse gating.</desc>
         <defs>
       <style>#architecture-root { --color-paper:   #f7f8fa;

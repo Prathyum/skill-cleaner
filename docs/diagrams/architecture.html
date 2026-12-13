@@ -64,8 +64,8 @@
 
     <div class="diagram-container">
       <svg viewBox="0 0 1000 480" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-title architecture-desc">
-        <title id="architecture-title">Skill Scanner zero-execution quarantine architecture</title>
-        <desc id="architecture-desc">Pipeline routing untrusted skills through SSRF-guarded intake, static analyzers, capability scoring, optional install-safe sanitization, and SHA-256 PreToolUse gating.</desc>
+        <title id="architecture-title">SkillCleaner zero-execution quarantine architecture</title>
+        <desc id="architecture-desc">Pipeline routing untrusted skills through SSRF-guarded intake, static analyzers, capability scoring, skill-clean sanitization, and SHA-256 PreToolUse gating.</desc>
         <defs>
           <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4a586e"/></marker>
           <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#b83227"/></marker>
@@ -154,12 +154,12 @@
         <text x="548" y="290" fill="#172030" font-size="12" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" text-anchor="middle">Diff &amp; Scorer</text>
         <text x="548" y="308" fill="#4a586e" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">CAP-01, score 0-100</text>
 
-        <!-- Node 5: install-safe -->
+        <!-- Node 5: skill-clean clean -->
         <rect x="248" y="252" width="152" height="72" rx="6" fill="#f7f8fa"/>
         <rect x="248" y="252" width="152" height="72" rx="6" fill="rgba(23,32,48,0.02)" stroke="rgba(23,32,48,0.35)" stroke-width="1" stroke-dasharray="4,3"/>
         <rect x="256" y="260" width="56" height="12" rx="2" fill="transparent" stroke="rgba(74,88,110,0.40)" stroke-width="0.8"/>
         <text x="284" y="269" fill="#4a586e" font-size="7" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">SANITIZER</text>
-        <text x="324" y="290" fill="#172030" font-size="12" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" text-anchor="middle">install-safe</text>
+        <text x="324" y="290" fill="#172030" font-size="12" font-weight="600" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" text-anchor="middle">skill-clean clean</text>
         <text x="324" y="308" fill="#4a586e" font-size="9" font-family="'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" text-anchor="middle">strip hooks + rescan</text>
 
         <!-- Node 6: SHA-256 Receipt -->
