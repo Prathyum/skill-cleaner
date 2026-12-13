@@ -192,13 +192,13 @@ Override storage directories anytime via `SKILL_SCAN_CONFIG_DIR` (policy) and `S
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/defense-layers-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/defense-layers-light.svg">
-    <img alt="Skill Scanner security layers across v1, v2, and v3" src="docs/assets/defense-layers-light.svg" width="100%">
+    <img alt="SkillCleaner security layers across v1, v2, and v3" src="docs/assets/defense-layers-light.svg" width="100%">
   </picture>
 </div>
 
-- **L1 + L2 · v1 (shipped):** Static quarantine & AST core, multi-skill `skill-clean clean` sanitizer & `.zip` exporter, FastAPI + web cleaner (`prathyum.com/skill-cleaner`) + Cisco AI Defense YARA-X dual verification, cross-harness adapters, and `PreToolUse` 7-day SHA-256 receipt gating (`SemanticReviewer` and `DynamicSandboxRunner` interfaces are ready).
-- **L3 · v2 (next):** Toolless `--llm` reviewer (Ollama / Gemini API) with invisible-character stripping, random nonce delimiters, and monotonic escalation.
-- **L4 · v3 (planned):** Ephemeral `--sandbox docker` container (`--network=none`, `--cap-drop=ALL`, decoy secrets) to catch runtime-only payloads.
+- **L1 + L2 · v1 (shipped):** Static quarantine & AST core, harness sidecar coverage (`hooks.json`, `.mcp.json`, rules, `.git/hooks`), multi-skill `skill-clean clean` sanitizer & `.zip` exporter, `PreToolUse` 7-day SHA-256 receipt gate, and hosted Cisco AI Defense (`static_analyzer`, `bytecode`, `pipeline`, `correlation`, `behavioral_analyzer`, `trigger_analyzer`).
+- **L3 · v2 (next):** Wire Cisco's built-in `LLMAnalyzer` & `--adjudicate` (plus optional `--use-osv` dependency CVE checks) for semantic review and false-positive adjudication instead of maintaining a separate LLM judge.
+- **L4 · v3 (planned):** Ephemeral `--sandbox docker` canary execution (`--network=none`, `--cap-drop=ALL`, decoy secrets) to catch runtime-only payloads beyond static dataflow.
 
 ## Local web server and Vercel deploy
 

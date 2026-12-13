@@ -40,6 +40,11 @@ import contextlib, json, sys
 with contextlib.redirect_stdout(sys.stderr):
     from skill_scanner import SkillScanner
     scanner = SkillScanner()
+    try:
+        from skill_scanner.core.analyzers import BehavioralAnalyzer, TriggerAnalyzer
+        scanner.analyzers.extend([BehavioralAnalyzer(), TriggerAnalyzer()])
+    except Exception:
+        pass
 sys.stdout.write(json.dumps({"ready": True}) + "\\n")
 sys.stdout.flush()
 for raw_line in sys.stdin:
@@ -366,7 +371,7 @@ def _scan_single_skill_dir(
 
     try:
         proc = subprocess.run(
-            [bin_path, "scan", str(skill_dir), "--format", "json"],
+            [bin_path, "scan", str(skill_dir), "--use-behavioral", "--use-trigger", "--format", "json"],
             capture_output=True,
             text=True,
             timeout=max(0.5, float(timeout_seconds)),
