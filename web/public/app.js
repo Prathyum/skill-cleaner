@@ -2007,7 +2007,6 @@
     state.lastPreview = null;
     els.sanitizeResult.classList.add("is-hidden");
     clearChildren(els.sanitizeResult);
-    renderCiscoFindings(null);
 
     if (!detectedSkills || detectedSkills.length === 0) {
       const opt = el("option", "", "No SKILL.md detected in target");
