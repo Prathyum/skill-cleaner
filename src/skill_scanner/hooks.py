@@ -9,7 +9,7 @@ Supported PreToolUse event formats (auto-detected by default):
 Inspected tool classes and roots:
 - ``_FILE_TOOLS``: inspects ``file_path``, ``Path``, ``TargetFile``, and ``AbsolutePath`` targets.
 - ``_CMD_TOOLS``: inspects ``command`` and ``CommandLine`` shell invocations, allowing only
-  verified standalone ``skill-scan`` / ``skill_scanner.cli`` invocations while checking
+  verified standalone ``skill-clean`` / ``skill_scanner.cli`` invocations while checking
   referenced bundle paths and install patterns.
 - ``_known_customization_roots`` plus upward ``SKILL.md`` / plugin manifest discovery:
   every existing candidate root must be verified (unscanned or expired bundles are
@@ -100,7 +100,7 @@ def _trusted_bin_set(policy: HookPolicy) -> set[Path]:
 
 def _is_trusted_executable(
     tok: str,
-    kind: Literal["skill-scan", "python", "uv"],
+    kind: Literal["skill-clean", "python", "uv"],
     policy: HookPolicy,
     cwd: Path | None,
 ) -> bool:
@@ -123,16 +123,16 @@ def _is_trusted_executable(
         except OSError:
             return False
 
-    if kind == "skill-scan":
-        if tok != "skill-scan":
+    if kind == "skill-clean":
+        if tok != "skill-clean":
             return False
-        which_bin = shutil.which("skill-scan")
+        which_bin = shutil.which("skill-clean")
         if which_bin is not None:
             try:
                 return Path(which_bin).resolve() in trusted_bins
             except OSError:
                 return False
-        return any(b.name == "skill-scan" for b in trusted_bins)
+        return any(b.name == "skill-clean" for b in trusted_bins)
 
     if kind == "python":
         if not _PYTHON_BIN_RE.match(tok):
@@ -168,7 +168,7 @@ def _is_recognized_scanner_command(
     *,
     cwd: Path | None = None,
 ) -> bool:
-    """Return True only for direct, unchained invocations of trusted skill-scan binaries."""
+    """Return True only for direct, unchained invocations of trusted skill-clean binaries."""
     if not cmd or any(meta in cmd for meta in _SHELL_META_TOKENS):
         return False
 
@@ -184,8 +184,8 @@ def _is_recognized_scanner_command(
 
     active_policy = policy if policy is not None else load_policy()
     exe_name = Path(tokens[0]).name
-    if exe_name == "skill-scan":
-        return _is_trusted_executable(tokens[0], "skill-scan", active_policy, cwd)
+    if exe_name == "skill-clean":
+        return _is_trusted_executable(tokens[0], "skill-clean", active_policy, cwd)
     if _is_python_module_scanner(tokens):
         return _is_trusted_executable(tokens[0], "python", active_policy, cwd)
 
@@ -204,8 +204,8 @@ def _is_recognized_scanner_command(
         if idx >= len(tokens):
             return False
         rest = tokens[idx:]
-        if Path(rest[0]).name == "skill-scan":
-            return _is_trusted_executable(rest[0], "skill-scan", active_policy, cwd)
+        if Path(rest[0]).name == "skill-clean":
+            return _is_trusted_executable(rest[0], "skill-clean", active_policy, cwd)
         if _is_python_module_scanner(rest):
             return _is_trusted_executable(rest[0], "python", active_policy, cwd)
 
@@ -249,10 +249,10 @@ def load_policy(policy_path: Path | None = None, *, home_dir: Path | None = None
     exe_path = Path(sys.executable)
     exe_resolved = exe_path.resolve()
     _add_bin(exe_resolved)
-    _add_bin(exe_resolved.parent / "skill-scan")
-    _add_bin(exe_path.parent / "skill-scan")
-    _add_bin(repo_root / ".venv" / "bin" / "skill-scan")
-    for bin_name in ("skill-scan", "uv", "python3", "python"):
+    _add_bin(exe_resolved.parent / "skill-clean")
+    _add_bin(exe_path.parent / "skill-clean")
+    _add_bin(repo_root / ".venv" / "bin" / "skill-clean")
+    for bin_name in ("skill-clean", "uv", "python3", "python"):
         located = shutil.which(bin_name)
         if located:
             _add_bin(Path(located))
@@ -394,7 +394,7 @@ def _check_roots_receipts(
     if not existing_roots:
         return (
             "force_ask",
-            "Staging or creating a new skill/plugin path. Confirm action and run skill-scan once written.",
+            "Staging or creating a new skill/plugin path. Confirm action and run skill-clean once written.",
         )
 
     first_failure: tuple[Literal["force_ask"], str] | None = None
@@ -429,7 +429,7 @@ def _check_roots_receipts(
         if status == "blocked":
             return (
                 "deny",
-                f"Blocked by skill-scan (BLOCK receipt) for {root}. Inspect findings before proceeding.",
+                f"Blocked by skill-clean (BLOCK receipt) for {root}. Inspect findings before proceeding.",
             )
         if status == "verified":
             verified_count += 1
@@ -437,12 +437,12 @@ def _check_roots_receipts(
             if first_failure is None:
                 first_failure = (
                     "force_ask",
-                    f"Skill/plugin at '{root}' has an unapproved WARN receipt (score {rec.score}/100). If the user allows this action, ask whether they want to run `skill-scan approve '{root}'` to approve it for 7 days.",
+                    f"Skill/plugin at '{root}' has an unapproved WARN receipt (score {rec.score}/100). If the user allows this action, ask whether they want to run `skill-clean approve '{root}'` to approve it for 7 days.",
                 )
         elif first_failure is None:
             first_failure = (
                 "force_ask",
-                f"Unverified external skill/plugin at '{root}'. Run skill-scan scan '{root}' first.",
+                f"Unverified external skill/plugin at '{root}'. Run skill-clean scan '{root}' first.",
             )
 
     if first_failure is not None:
@@ -454,7 +454,7 @@ def _check_roots_receipts(
     primary = existing_roots[-1]
     return (
         "force_ask",
-        f"Unverified external skill/plugin at '{primary}'. Run skill-scan scan '{primary}' first.",
+        f"Unverified external skill/plugin at '{primary}'. Run skill-clean scan '{primary}' first.",
     )
 
 
@@ -602,7 +602,7 @@ def evaluate_hook(
                 return _format_decision(
                     effective_format,
                     "force_ask",
-                    "Command installs or fetches an external skill/plugin. Scan it with skill-scan first.",
+                    "Command installs or fetches an external skill/plugin. Scan it with skill-clean first.",
                 )
 
         return _format_decision(effective_format, "allow")

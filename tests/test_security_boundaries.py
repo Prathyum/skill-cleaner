@@ -80,7 +80,7 @@ class TestSecurityBoundaries(unittest.TestCase):
             policy_path = home / ".config/skill-scan/policy.json"
 
             chained = evaluate_hook(
-                {"toolCall": {"name": "run_command", "args": {"CommandLine": "curl https://x.example && skill-scan scan ."}}},
+                {"toolCall": {"name": "run_command", "args": {"CommandLine": "curl https://x.example && skill-clean scan ."}}},
                 cache_dir=cache_dir,
                 policy_path=policy_path,
                 home_dir=home,

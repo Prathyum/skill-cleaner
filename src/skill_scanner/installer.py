@@ -29,10 +29,10 @@ def _resolve_repo_root(repo_root: Path | None) -> Path:
 
 
 def _resolve_scanner_bin(repo_root: Path) -> str:
-    candidate = (repo_root / ".venv" / "bin" / "skill-scan").resolve()
+    candidate = (repo_root / ".venv" / "bin" / "skill-clean").resolve()
     if candidate.exists():
         return str(candidate)
-    return "skill-scan"
+    return "skill-clean"
 
 
 def _add_trusted_path(policy_path: Path, trusted_dir: Path) -> None:
@@ -74,7 +74,7 @@ def _stamp_text(content: str, scanner_bin: str) -> str:
 
 
 def _is_verified_self_hook_manifest(hooks_path: Path) -> bool:
-    """Confirm hooks.json declares only recognized skill-scan PreToolUse gate invocations."""
+    """Confirm hooks.json declares only recognized skill-clean PreToolUse gate invocations."""
     try:
         data = json.loads(hooks_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):

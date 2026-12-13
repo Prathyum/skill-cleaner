@@ -13,7 +13,7 @@ requires-python = ">=3.13"
 dependencies = []
 
 [project.scripts]
-skill-scan = "skill_scanner.cli:main"
+skill-clean = "skill_scanner.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/Prathyum/skill-scanner"

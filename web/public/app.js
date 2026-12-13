@@ -242,8 +242,8 @@
   }
 
   function safeFilenameSlug(text) {
-    const cleaned = String(text || "skill-scan").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[.-]+|[.-]+$/g, "");
-    return cleaned || "skill-scan";
+    const cleaned = String(text || "skill-clean").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[.-]+|[.-]+$/g, "");
+    return cleaned || "skill-clean";
   }
 
   function safeSlug(text) {
@@ -1218,7 +1218,7 @@
   function getReportExportSlug(report, summary) {
     const detectedSkills = (summary && summary.detected_skills) || [];
     if (detectedSkills.length > 1) {
-      return safeFilenameSlug(deriveRepoBundleName(report && report.source) || "skill-scan");
+      return safeFilenameSlug(deriveRepoBundleName(report && report.source) || "skill-clean");
     }
     if (detectedSkills.length === 1) {
       const single = detectedSkills[0];
@@ -1227,13 +1227,13 @@
         (report && report.review_brief && report.review_brief.skill_name) ||
         (report && report.declared_capabilities && report.declared_capabilities.name) ||
         deriveRepoBundleName(report && report.source);
-      return safeFilenameSlug(singleName || "skill-scan");
+      return safeFilenameSlug(singleName || "skill-clean");
     }
     const fallbackName =
       (report && report.review_brief && report.review_brief.skill_name) ||
       (report && report.declared_capabilities && report.declared_capabilities.name) ||
       deriveRepoBundleName(report && report.source);
-    return safeFilenameSlug(fallbackName || "skill-scan");
+    return safeFilenameSlug(fallbackName || "skill-clean");
   }
 
   function formatNameList(names) {

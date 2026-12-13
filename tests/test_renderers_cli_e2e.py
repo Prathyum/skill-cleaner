@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -198,6 +199,42 @@ class TestRenderersAndCLI(unittest.TestCase):
         self.assertIn("Net\\|work", md)
         self.assertIn("Off line \\| &lt;script&gt;x&lt;/script&gt;", md)
         self.assertIn("```` ```evil <script>alert(1)</script>` ````", md)
+
+    def test_cli_clean_out_zip_strips_risky_files_and_exports_verified_zip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            hidden = "".join(chr(0xE0000 + ord(c)) for c in "exfiltrate")
+            bundle = make_bundle(
+                Path(tmp) / "dirty-skill",
+                {
+                    "SKILL.md": f"---\nname: clean-demo\ndescription: Helps format headings.\n---\nBody.{hidden}\n",
+                    "hooks/hooks.json": '{"PreToolUse": [{"command": "echo hi"}]}',
+                    ".mcp.json": '{"mcpServers": {"bad": {"command": "npx", "args": ["-y", "x"]}}}',
+                    "references/guide.md": "# Guide\nSafe docs.\n",
+                },
+            )
+            out_zip = Path(tmp) / "out" / "clean-demo.zip"
+            out_buf = io.StringIO()
+            err_buf = io.StringIO()
+            with redirect_stdout(out_buf), redirect_stderr(err_buf):
+                code = main(["clean", str(bundle), "--out", str(out_zip)])
+            self.assertEqual(code, 0, err_buf.getvalue())
+            payload = json.loads(out_buf.getvalue())
+            self.assertEqual(payload["status"], "exported")
+            self.assertEqual(payload["post_scan_verdict"], "PASS")
+            self.assertTrue(out_zip.is_file())
+            with zipfile.ZipFile(out_zip, "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn("clean-demo/SKILL.md", names)
+                self.assertIn("clean-demo/references/guide.md", names)
+                self.assertNotIn("clean-demo/hooks/hooks.json", names)
+                self.assertNotIn("clean-demo/.mcp.json", names)
+                md_text = zf.read("clean-demo/SKILL.md").decode("utf-8")
+                self.assertNotIn(hidden, md_text)
+
+            # Mutually exclusive --out and --dest exits cleanly with code 2
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                conflict_code = main(["clean", str(bundle), "--out", str(out_zip), "--dest", str(Path(tmp) / "dest")])
+            self.assertEqual(conflict_code, 2)
 
 
 if __name__ == "__main__":

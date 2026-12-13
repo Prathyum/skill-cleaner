@@ -19,17 +19,17 @@
 
 Agent skills (`SKILL.md`, `scripts/`, `hooks.json`, `.mcp.json`, plugins) inherit your coding agent's filesystem, shell, and credential access across any agent harness or coding application.
 
-**`skill-scanner`** runs a zero-execution static security audit on folders, archives, and GitHub URLs (Python `3.13` stdlib only), strips risky sidecars with `install-safe`, and verifies installed skills against 7-day SHA-256 receipts. Read the [background write-up](https://prathyum.com/gyan/skill-scanner) or run a one-off check right from GitHub:
+**`skill-scanner`** (`skill-clean` CLI) runs a zero-execution static security audit on folders, archives, and GitHub URLs (Python `3.13` stdlib only), strips risky sidecars with `skill-clean clean`, and verifies installed skills against 7-day SHA-256 receipts. Read the [background write-up](https://prathyum.com/gyan/skill-scanner) or run a one-off check right from GitHub:
 
 ```bash
-uvx --from git+https://github.com/Prathyum/skill-scanner skill-scan scan https://github.com/owner/repo
+uvx --from git+https://github.com/Prathyum/skill-scanner skill-clean scan https://github.com/owner/repo
 ```
 
-| Capability | Web app (`prathyum.com/skill-cleaner`) | CLI (`skill-scan`) |
+| Capability | Web app (`prathyum.com/skill-cleaner`) | CLI (`skill-clean`) |
 | --- | --- | --- |
 | One-off URL, folder, or archive scan | Yes (up to 4 MB upload) | Yes (up to 15 MB) |
-| Selective clean `.zip` export & reports | Yes | Yes |
-| Direct `install-safe` (single or `--all`) | No | Yes |
+| Selective clean `.zip` export & reports | Yes | Yes (`--out clean.zip`) |
+| Direct `skill-clean clean` (single or `--all`) | No | Yes |
 | 7-day SHA-256 receipts & `PreToolUse` auto-scan hook | No | Yes |
 
 ## Try SkillCleaner online at prathyum.com/skill-cleaner
@@ -59,21 +59,23 @@ cd skill-scanner
 uv sync --python 3.13
 
 # 2. Scan a local skill, archive, or GitHub URL
-uv run skill-scan scan https://github.com/owner/repo/tree/main/skills/my-skill
+uv run skill-clean scan https://github.com/owner/repo/tree/main/skills/my-skill
 
-# 3. Preview and install only cleaned skill files (defaults to ~/.agents/skills/<slug>)
-uv run skill-scan install-safe https://github.com/owner/repo --dry-run
-uv run skill-scan install-safe https://github.com/owner/repo
+# 3. Preview, export a clean .zip, or install cleaned skill files (defaults to ~/.agents/skills/<slug>)
+uv run skill-clean clean https://github.com/owner/repo --dry-run
+uv run skill-clean clean https://github.com/owner/repo --out clean-skill.zip
+uv run skill-clean clean https://github.com/owner/repo
 
 # Or install into a custom skills root (or batch-install a multi-skill repo with --all)
-uv run skill-scan install-safe https://github.com/owner/repo --all --dest ~/.agents/skills
+uv run skill-clean clean https://github.com/owner/repo --all --dest ~/.agents/skills
 ```
 
 Prefer running without cloning? Use `uvx` for one-off checks (harness adapters in `adapters/` still require a local clone):
 
 ```bash
-# Run a one-off scan straight from GitHub
-uvx --from git+https://github.com/Prathyum/skill-scanner skill-scan scan https://github.com/owner/repo
+# Run a one-off scan or clean .zip export straight from GitHub
+uvx --from git+https://github.com/Prathyum/skill-scanner skill-clean scan https://github.com/owner/repo
+uvx --from git+https://github.com/Prathyum/skill-scanner skill-clean clean https://github.com/owner/repo --out clean.zip
 
 # Or install globally from a local clone while keeping adapters linked
 uv tool install --editable .
@@ -109,13 +111,13 @@ Findings: None
 3. **Static analyzers:** Inspects Markdown prose, Python AST (`ast.parse`), shell scripts, fenced shell blocks, JavaScript/TypeScript files, `package.json`, and harness configs offline with zero execution.
 4. **Capability diff:** Compares `SKILL.md` frontmatter against observed network hosts, env vars, hooks, and MCP servers (`CAP-01`), then generates a Unicode-stripped `review_brief`.
 5. **Verdict & receipts:** Scores deduplicated findings (`0-100`), assigns `PASS` (`0`), `WARN` (`10`), or `BLOCK` (`20`), and records a 7-day SHA-256 receipt (human approvals carry an independent 7-day expiry that rescans do not extend).
-6. **Sanitization & Before/After verification (`install-safe` & SkillCleaner web):** Strips disallowed hooks, rules, binaries, and hidden Unicode, re-scans the kept files to confirm `PASS`, and cross-verifies Before/After with open-source [Cisco AI Defense `cisco-ai-skill-scanner`](https://github.com/cisco-ai-defense/skill-scanner) via `web/api/cisco_verifier.py` on the hosted Cloud Run service (and locally when `.cisco-venv` is installed).
+6. **Sanitization & Before/After verification (`skill-clean clean` & SkillCleaner web):** Strips disallowed hooks, rules, binaries, and hidden Unicode, re-scans the kept files to confirm `PASS`, and cross-verifies Before/After with open-source [Cisco AI Defense `cisco-ai-skill-scanner`](https://github.com/cisco-ai-defense/skill-scanner) via `web/api/cisco_verifier.py` on the hosted Cloud Run service (and locally when `.cisco-venv` is installed).
 
 ## What it catches
 
 | Attack surface | What it detects | Rule / guard |
 | --- | --- | --- |
-| Prompt smuggling | `U+E0000` Unicode Tags, bidi overrides, zero-width smuggling (preserving RTL/Indic ZWNJ), hidden directive HTML comments | Stripped in `review_brief` and `install-safe` (`INJ-01..04`) |
+| Prompt smuggling | `U+E0000` Unicode Tags, bidi overrides, zero-width smuggling (preserving RTL/Indic ZWNJ), hidden directive HTML comments | Stripped in `review_brief` and `skill-clean clean` (`INJ-01..04`) |
 | Code & shell execution | Python `eval`/`exec` obfuscation, `shell=True`, <code>curl &#124; bash</code>, <code>base64 &#124; sh</code>, unpinned `npx`/`uvx`, JS `eval`/`execSync` | Static AST & syntax checks (`CODE-01..03`, `SH-01..04`, `JS-01`) |
 | Credential leaks | Sensitive paths (`~/.ssh`, `.env`, keychain), Discord/Slack webhooks, high-entropy tokens, full env dumps | Exfil & env checks (`EXF-01..03`, `CODE-04`) |
 | Harness & git tampering | Agent `hooks.json` overrides, raw MCP commands, `.git/hooks/`, `core.sshCommand`, stealth `rules/` directives | Blocked or stripped (`HOOK-01..02`, `MCP-01`, `RULE-01`) |
@@ -127,17 +129,17 @@ Findings: None
 
 ```bash
 # Scan a local folder, SKILL.md, archive, GitHub URL, or HTTPS URL
-uv run skill-scan scan <target> [--format text|json|markdown|sarif] [--out FILE] [--no-receipt] [--strict]
+uv run skill-clean scan <target> [--format text|json|markdown|sarif] [--out FILE] [--no-receipt] [--strict]
 
-# Keep one skill (or all skills with --all), strip hooks/rules/risky sidecars, re-scan as PASS, and install
-uv run skill-scan install-safe <target> [--skill NAME | --all] [--dest DIR] [--allow-warn] [--dry-run] [--force]
+# Keep one skill (or all with --all), strip hooks/rules/risky sidecars, verify PASS, and install or pack .zip
+uv run skill-clean clean <target> [--skill NAME | --all] [--dest DIR | --out FILE.zip] [--allow-warn] [--dry-run] [--force]
 
 # Verify directory contents against a 7-day SHA-256 receipt
-uv run skill-scan verify-receipt /path/to/installed-skill
+uv run skill-clean verify-receipt /path/to/installed-skill
 
 # Approve a WARN receipt (valid 7 days) or override BLOCK (requires interactive TTY)
-uv run skill-scan approve /path/to/installed-skill
-uv run skill-scan approve /path/to/installed-skill --force-unsafe
+uv run skill-clean approve /path/to/installed-skill
+uv run skill-clean approve /path/to/installed-skill --force-unsafe
 ```
 
 ### Exit codes
@@ -146,16 +148,16 @@ uv run skill-scan approve /path/to/installed-skill --force-unsafe
 | --- | --- | --- |
 | `0` | `PASS` / `verified` | Clean scan (`score < 20`, no `MEDIUM`/`HIGH`/`CRITICAL`) or valid matching receipt. |
 | `10` | `WARN` / `unverified` | Reviewable findings (`score >= 20` or `MEDIUM`/`HIGH`), missing or expired receipt, or modified files. |
-| `20` | `BLOCK` / `blocked` | `CRITICAL` finding or `score >= 70`. Refused by `install-safe` and denied by `PreToolUse` hooks. |
+| `20` | `BLOCK` / `blocked` | `CRITICAL` finding or `score >= 70`. Refused by `clean` and denied by `PreToolUse` hooks. |
 | `2` | `ERROR` | SSRF block, unsupported URL scheme, archive limit violation, bad arguments, or denied approval. |
 
 ## Adapters and trust policy
 
-Running `skill-scan` leaves your agent directories untouched until you opt in with `install-adapter`:
+Running `skill-clean` leaves your agent directories untouched until you opt in with `install-adapter`:
 
 ```bash
-uv run skill-scan install-adapter --target skill --dry-run
-uv run skill-scan install-adapter --target plugin --dry-run
+uv run skill-clean install-adapter --target skill --dry-run
+uv run skill-clean install-adapter --target plugin --dry-run
 ```
 
 - `plugin` installs `plugin.json`, `hooks.json`, and `SKILL.md` to `~/.agents/plugins/skill-scanner` (or a custom `--dest`), wiring `PreToolUse` checks that trust only built-in customizations and `skill-scanner` itself.
@@ -166,9 +168,9 @@ uv run skill-scan install-adapter --target plugin --dry-run
 
 `PreToolUse` hook evaluation (`toolCall` and `tool_name` schemas for file reads/edits and shell commands) inspects paths across user and workspace `.agents/`, customization plugin/skill roots, and enclosing `SKILL.md` or plugin directories.
 
-1. **Always trusted (`~/.config/skill-scan/policy.json` and built-ins):** Built-in customization paths and paths listed under `trusted_paths` pass without prompts across updates. Direct, unchained invocations of `skill-scan`, `uv run skill-scan`, or `python -m skill_scanner.cli` are recognized without tripping recursive prompts.
-2. **Receipt-gated (`PASS` or approved `WARN`, auto-scan on first use & after 7 days):** Within the 7-day TTL, unlisted skills run silently with zero prompts while files match a **complete** receipt in `~/.cache/skill-scan/receipts/` bound to the exact `bundle_sha256`, `scanner_version`, and `policy_version`. When an existing local skill is unscanned, modified, or past its 7-day TTL, the `PreToolUse` hook automatically runs a zero-execution static scan: `PASS` writes/refreshes the 7-day receipt and allows without prompting, `BLOCK` denies immediately, and `WARN` prompts and suggests `skill-scan approve`.
-3. **Blocked (`BLOCK`):** Any bundle with a `BLOCK` receipt denies tool access (exit `20`), and a `BLOCK` finding on any nested child skill overrides a parent plugin's receipt until removed, cleaned via `install-safe`, trusted in `policy.json`, or approved interactively (`approve --force-unsafe`).
+1. **Always trusted (`~/.config/skill-scan/policy.json` and built-ins):** Built-in customization paths and paths listed under `trusted_paths` pass without prompts across updates. Direct, unchained invocations of `skill-clean`, `uv run skill-clean`, or `python -m skill_scanner.cli` are recognized without tripping recursive prompts.
+2. **Receipt-gated (`PASS` or approved `WARN`, auto-scan on first use & after 7 days):** Within the 7-day TTL, unlisted skills run silently with zero prompts while files match a **complete** receipt in `~/.cache/skill-scan/receipts/` bound to the exact `bundle_sha256`, `scanner_version`, and `policy_version`. When an existing local skill is unscanned, modified, or past its 7-day TTL, the `PreToolUse` hook automatically runs a zero-execution static scan: `PASS` writes/refreshes the 7-day receipt and allows without prompting, `BLOCK` denies immediately, and `WARN` prompts and suggests `skill-clean approve`.
+3. **Blocked (`BLOCK`):** Any bundle with a `BLOCK` receipt denies tool access (exit `20`), and a `BLOCK` finding on any nested child skill overrides a parent plugin's receipt until removed, cleaned via `skill-clean clean`, trusted in `policy.json`, or approved interactively (`approve --force-unsafe`).
 
 Example `~/.config/skill-scan/policy.json`:
 
@@ -194,7 +196,7 @@ Override storage directories anytime via `SKILL_SCAN_CONFIG_DIR` (policy) and `S
   </picture>
 </div>
 
-- **L1 + L2 · v1 (shipped):** Static quarantine & AST core, multi-skill `install-safe` sanitizer, FastAPI + web scanner, cross-harness adapters, and `PreToolUse` 7-day SHA-256 receipt gating (`SemanticReviewer` and `DynamicSandboxRunner` interfaces are ready).
+- **L1 + L2 · v1 (shipped):** Static quarantine & AST core, multi-skill `skill-clean clean` sanitizer & `.zip` exporter, FastAPI + web cleaner (`prathyum.com/skill-cleaner`) + Cisco AI Defense YARA-X dual verification, cross-harness adapters, and `PreToolUse` 7-day SHA-256 receipt gating (`SemanticReviewer` and `DynamicSandboxRunner` interfaces are ready).
 - **L3 · v2 (next):** Toolless `--llm` reviewer (Ollama / Gemini API) with invisible-character stripping, random nonce delimiters, and monotonic escalation.
 - **L4 · v3 (planned):** Ephemeral `--sandbox docker` container (`--network=none`, `--cap-drop=ALL`, decoy secrets) to catch runtime-only payloads.
 
@@ -247,7 +249,7 @@ gcloud run deploy skill-cleaner \
 
 ```bash
 uv run python -m unittest discover -s tests -v
-uv run skill-scan scan adapters/skill/skill-scanner --format text --no-receipt
+uv run skill-clean scan adapters/skill/skill-scanner --format text --no-receipt
 ```
 
 ## License
