@@ -4,7 +4,7 @@
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo-light.svg">
     <img alt="SkillCleaner: clean AI agent skills before running them" src="docs/assets/logo-light.svg" width="340">
   </picture>
-  <p><strong>Inspect AI agent skills before they touch your workspace.</strong></p>
+  <p><strong>Clean AI agent skills before they touch your workspace.</strong></p>
   <p>
     <a href="https://prathyum.com/skill-cleaner"><img src="https://img.shields.io/badge/Try%20Live-prathyum.com%2Fskill--cleaner-0e6b47?style=flat-square" alt="Try Live at prathyum.com/skill-cleaner"></a>
     <img src="https://img.shields.io/badge/Python-3.13%2B-172030?style=flat-square" alt="Python 3.13+">
@@ -27,7 +27,7 @@ uvx --from git+https://github.com/Prathyum/skill-cleaner skill-clean scan https:
 
 | Capability | Web app (`prathyum.com/skill-cleaner`) | CLI (`skill-clean`) |
 | --- | --- | --- |
-| One-off URL, folder, or archive scan | Yes (up to 4 MB upload) | Yes (up to 15 MB) |
+| One-off URL, folder, or archive scan | Yes (up to 15 MB on Cloud Run; 4 MB on Vercel) | Yes (up to 15 MB) |
 | Selective clean `.zip` export & reports | Yes | Yes (`--out clean.zip`) |
 | Direct `skill-clean clean` (single or `--all`) | No | Yes |
 | 7-day SHA-256 receipts & `PreToolUse` auto-scan hook | No | Yes |
@@ -38,9 +38,9 @@ Paste any public GitHub skill URL or drop a local folder at **[prathyum.com/skil
 
 - **Cleaner-first workflow:** Single-skill `PASS` and `WARN` bundles automatically preview stripped hooks, stealth rules, binaries, and hidden Unicode alongside a Before/After verification summary, with one-click clean `.zip` export.
 - **Collapsible full audit:** Inspect the risk score (`0-100`), clickable severity filters, dynamic capability diffs, and `CRITICAL`-first findings on demand inside the audit drawer (auto-expanded when a bundle is `BLOCK`ed).
-- **Cisco AI Defense cross-verification:** Alongside SkillCleaner's zero-execution static checks and sanitizer, the hosted Cloud Run service runs open-source [Cisco AI Defense `cisco-ai-skill-scanner`](https://github.com/cisco-ai-defense/skill-scanner) (YARA-X + bytecode/static rules) in an isolated environment before and after cleaning so downloads carry dual verification while keeping the core CLI package at zero runtime dependencies.
+- **Cisco AI Defense cross-verification:** Alongside SkillCleaner's static checks and sanitizer, the hosted Cloud Run service runs open-source [Cisco AI Defense `cisco-ai-skill-scanner`](https://github.com/cisco-ai-defense/skill-scanner) (YARA-X, bytecode, behavioral dataflow, and trigger analysis) in an isolated environment before and after cleaning. Downloads carry dual verification while the core CLI keeps zero runtime dependencies.
 - **Portable exports:** Print/PDF, HTML, Markdown, SARIF `2.1.0`, or raw JSON.
-- **Ephemeral staging & strict CSP:** Uploads stage briefly in isolated temporary storage during inspection and delete automatically once finished, `sessionStorage` strips bulky exports, finding messages/snippets, and URL query strings while retaining recovery metadata, and the UI runs with zero `innerHTML` and strict CSP.
+- **Ephemeral staging & strict CSP:** Uploads stage briefly in isolated temp storage during inspection and delete automatically once finished. The UI runs with zero `innerHTML` and strict CSP, and `sessionStorage` strips bulky exports, finding snippets, and URL query strings while retaining recovery metadata.
 
 ## When to use SkillCleaner
 
